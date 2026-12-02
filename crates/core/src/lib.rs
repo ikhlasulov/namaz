@@ -348,7 +348,10 @@ fn app_method(index: i32, cfg: &Config) -> Method {
             m.ishaa_ang = 17.0;
         }
         6 => {
-            m.fajr_ang = 15.0;
+            // Official Umm al-Qura: Fajr at 18.5° and Ishaa 90 minutes after
+            // Maghrib.  The 15° value that used to be here (ISNA's angle)
+            // started Fajr about twenty minutes too late in Makkah.
+            m.fajr_ang = 18.5;
             m.ishaa_ang = 0.0;
             m.ishaa_inv = 90;
         }
@@ -2730,10 +2733,52 @@ mod tests {
         let umm = app_method(6, &cfg);
         assert_eq!(
             (umm.fajr_ang, umm.ishaa_ang, umm.ishaa_inv),
-            (15.0, 0.0, 90)
+            (18.5, 0.0, 90)
         );
         let kemenag = app_method(9, &cfg);
         assert_eq!((kemenag.fajr_ang, kemenag.ishaa_ang), (20.0, 18.0));
+    }
+
+    #[test]
+    fn umm_al_qura_uses_the_official_twilight_angles() {
+        let mut cfg = Config::default();
+        cfg.city = "Makkah, SA".into();
+        cfg.latitude = 21.423333;
+        cfg.longitude = 39.823333;
+        cfg.timezone = 3.0;
+        cfg.timezone_name.clear();
+        cfg.dst_mode = 0;
+        cfg.method = 6;
+        cfg.adjust = [0; 6];
+        cfg.dhuhr_minutes = 0;
+        cfg.maghrib_minutes = 0;
+        let date = NaiveDate::from_ymd_opt(2026, 11, 6).unwrap();
+        let times = get_prayer_times(
+            &location(&cfg, date),
+            &method(&cfg),
+            &Date::new(2026, 11, 6),
+        );
+        let fajr = times[0].seconds_of_day().unwrap();
+        let maghrib = times[4].seconds_of_day().unwrap();
+        let ishaa = times[5].seconds_of_day().unwrap();
+        // Ishaa is a fixed interval, not a twilight angle.
+        assert_eq!(ishaa - maghrib, 90 * 60);
+
+        // The official 18.5° Fajr begins before the old ISNA-style 15°.
+        cfg.method = 0;
+        cfg.fajr_angle = 15.0;
+        let old = get_prayer_times(
+            &location(&cfg, date),
+            &method(&cfg),
+            &Date::new(2026, 11, 6),
+        )[0]
+        .seconds_of_day()
+        .unwrap();
+        assert!(
+            fajr < old,
+            "18.5° Fajr {fajr} must start before the old 15° value {old}"
+        );
+        assert!(old - fajr >= 15 * 60, "difference was {}s", old - fajr);
     }
 
     #[test]

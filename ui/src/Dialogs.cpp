@@ -779,7 +779,7 @@ void PrayerSettingsDialog::updateMethodDescription() {
         QT_TR_NOOP("Egyptian General Authority of Survey: Fajr 19.5°, Ishaa 17.5°."),
         QT_TR_NOOP("Islamic Society of North America: Fajr 15°, Ishaa 15°."),
         QT_TR_NOOP("Muslim World League: Fajr 18°, Ishaa 17°."),
-        QT_TR_NOOP("Umm al-Qura: Fajr 15°, Ishaa 90 minutes after Maghrib."),
+        QT_TR_NOOP("Umm al-Qura: Fajr 18.5°, Ishaa 90 minutes after Maghrib."),
         QT_TR_NOOP("University of Islamic Sciences, Karachi: Fajr 18°, Ishaa 18°."),
         QT_TR_NOOP("Kemenag (Indonesia) and MUIS (Singapore): Fajr 20°, Ishaa 18°."),
     };

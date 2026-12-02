@@ -4,6 +4,17 @@ All notable changes to Namaz are documented here.  The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.14] - 2026-12-03
+
+### Fixed
+
+- The Umm al-Qura calculation method now uses the official 18.5° Fajr angle
+  instead of 15°.  Namaz started Fajr about sixteen minutes too late for
+  everyone who selected that method (Makkah and most of Saudi Arabia); for
+  Makkah on 2026-11-06 the app showed 05:22 while the correct time is 05:06.
+  Ishaa was already correct at 90 minutes after Maghrib.  The Prayer Settings
+  description now states the 18.5° angle.
+
 ## [1.1.13] - 2026-11-28
 
 ### Changed

@@ -1339,7 +1339,7 @@ Start it manually to replace the current AppImage.</source>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="782"/>
-        <source>Umm al-Qura: Fajr 15°, Ishaa 90 minutes after Maghrib.</source>
+        <source>Umm al-Qura: Fajr 18.5°, Ishaa 90 minutes after Maghrib.</source>
         <translation>Умм аль-Кура: Фаджр 15°, Иша через 90 минут после Магриба.</translation>
     </message>
     <message>
