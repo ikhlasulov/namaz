@@ -15,6 +15,7 @@
 #include <QSize>
 #include <QSplashScreen>
 #include <QStandardPaths>
+#include <QStringList>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -112,17 +113,40 @@ int main(int argc, char *argv[]) {
     }
     QLocale::setDefault(QLocale(locale));
     const QString languageCode = locale.section(QLatin1Char('_'), 0, 0);
-    QTranslator *qtTranslator = new QTranslator(&app);
-    if (languageCode != QStringLiteral("en")
-        && qtTranslator->load(QLocale(locale), QStringLiteral("qtbase"),
-                              QStringLiteral("_"),
-                              QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
-        QApplication::installTranslator(qtTranslator);
-    }
+    // The interface and Qt's own strings (OK, Apply, Cancel in standard
+    // dialogs) must use the same language.  Qt's catalogues live in several
+    // places depending on the package: the compiled-in path, the Flatpak
+    // runtime (/usr/translations) and the AppImage (/usr/translations next to
+    // the executable).  Only load them when Namaz has a translation for the
+    // same language, otherwise the buttons would switch language while the
+    // rest of the interface stays English.
     QTranslator *translator = new QTranslator(&app);
     if (languageCode != QStringLiteral("en")
         && translator->load(QStringLiteral(":/i18n/namaz_%1.qm").arg(languageCode))) {
         QApplication::installTranslator(translator);
+        QStringList qtDirs;
+        qtDirs << QLibraryInfo::path(QLibraryInfo::TranslationsPath);
+        qtDirs << QStringLiteral("/usr/translations");
+        qtDirs << QStringLiteral("/usr/share/qt6/translations");
+        qtDirs << QStringLiteral("/usr/share/qt/translations");
+        qtDirs << QCoreApplication::applicationDirPath() + QStringLiteral("/../translations");
+        qtDirs << QCoreApplication::applicationDirPath()
+                      + QStringLiteral("/../share/namaz/translations");
+        qtDirs.removeDuplicates();
+        const QLocale qtLocale(locale);
+        QTranslator *qtTranslator = new QTranslator(&app);
+        for (const QString &dir : qtDirs) {
+            if (dir.isEmpty()) {
+                continue;
+            }
+            if (qtTranslator->load(qtLocale, QStringLiteral("qtbase"),
+                                   QStringLiteral("_"), dir)
+                || qtTranslator->load(qtLocale, QStringLiteral("qt"),
+                                      QStringLiteral("_"), dir)) {
+                QApplication::installTranslator(qtTranslator);
+                break;
+            }
+        }
     }
 
     QApplication::setWindowIcon(Ui::appIcon());

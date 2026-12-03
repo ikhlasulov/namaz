@@ -4,6 +4,19 @@ All notable changes to Namaz are documented here.  The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.2] - 2026-12-04
+
+### Fixed
+
+- The standard dialog buttons (OK, Apply, Cancel) now use the interface
+  language instead of the system language.  In the Flatpak build Qt's own
+  translation catalogues were looked up only in the compiled-in directory,
+  which does not exist in the sandbox, so a Russian interface on an English
+  system left the buttons in English.  Namaz now searches the Flatpak runtime
+  (`/usr/translations`), the AppImage layout and the regular Qt directories,
+  and only loads them when the interface itself has a translation for that
+  language.
+
 ## [1.2.1] - 2026-12-04
 
 ### Added

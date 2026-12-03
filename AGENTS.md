@@ -133,6 +133,12 @@ release is broken, publish the next patch version.
   tests: `sunnah_reading_fires_at_its_offset_and_only_once`,
   `sunnah_reading_rejects_a_stale_start`, `friday_items_run_only_on_friday`,
   `saved_reading_roundtrips_and_validates`.
+- **Standard dialog buttons follow the interface language.** `main.cpp`
+  installs the Namaz translation first and only then loads Qt's `qtbase`
+  catalogue, searching the compiled-in path, `/usr/translations` (the Flatpak
+  runtime), `/usr/share/qt6/translations` and the AppImage layout.  Qt's
+  `QLibraryInfo::TranslationsPath` does not exist inside the Flatpak sandbox,
+  so looking only there leaves OK/Apply/Cancel in the system language.
 - **Journal reminders never get lost.** The tracker reports the prayer that is
   currently due through `PrayerTracker::activeReminder()`; the UI decides how
   often to repeat it with `ReminderRepeat` (`repeat_minutes`, default 5, and
