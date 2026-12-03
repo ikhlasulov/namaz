@@ -38,10 +38,14 @@ and attribution.
 
 ## Bundled audio
 
-`assets/audio/*.ogg` are third-party recordings:
+`assets/audio/*.ogg` and `assets/audio/sunnah/*.mp3` are third-party
+recordings:
 
 - `ADHAN.ogg` — adhan (call to prayer) by **Ahmad bin Abdul-Aziz Al-Nufais**
 - `BISMILLAH.ogg`, `ALIHLAS.ogg` — Quran recitation by **Mishary Rashid
+  Alafasy**
+- `sunnah/SURAH_*.mp3` — surahs Al-Kahf, As-Sajda, Al-Mulk, Al-Insan,
+  Al-Ikhlas, Al-Falaq and An-Nas, Quran recitation by **Mishary Rashid
   Alafasy**
 
 The recordings are freely available and may be used by anyone, but the

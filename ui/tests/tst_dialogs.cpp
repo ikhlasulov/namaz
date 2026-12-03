@@ -25,6 +25,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSlider>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QSystemTrayIcon>
 #include <QTableWidget>
@@ -102,6 +103,7 @@ private slots:
     void extremeComboMapsToItlConstants();
     void preferencesCancelDoesNotApplyVolume();
     void preferencesShuruqIsDisabled();
+    void preferencesSunnahSchedule();
     void applyButtonTracksChanges();
     void timeFormatFollowsPreference();
     void viewActionsStayExclusive();
@@ -510,6 +512,75 @@ void DialogTest::preferencesShuruqIsDisabled() {
     QVERIFY(!iqama->isEnabled());
     QVERIFY(!iqama->isChecked());
     QCOMPARE(mode->currentData().toInt(), 0);
+}
+
+void DialogTest::preferencesSunnahSchedule() {
+    Core core;
+    PreferencesDialog dialog(core.handle());
+    auto *master = dialog.findChild<QCheckBox *>(QStringLiteral("SunnahEnabledCheck"));
+    auto *resume = dialog.findChild<QSpinBox *>(QStringLiteral("SunnahResumeSpin"));
+    auto *fajr = dialog.findChild<QCheckBox *>(QStringLiteral("SunnahItem_fajr"));
+    auto *sleep = dialog.findChild<QCheckBox *>(QStringLiteral("SunnahItem_sleep"));
+    auto *offset = dialog.findChild<QSpinBox *>(QStringLiteral("SunnahOffset_fajr"));
+    QVERIFY(master);
+    QVERIFY(resume);
+    QVERIFY(fajr);
+    QVERIFY(sleep);
+    QVERIFY(offset);
+    // Everything is enabled by default, including the sleep reading.
+    QVERIFY(master->isChecked());
+    QVERIFY(fajr->isChecked());
+    QVERIFY(sleep->isChecked());
+    QCOMPARE(resume->value(), 10);
+    QCOMPARE(offset->value(), 12);
+
+    auto *disableAll = dialog.findChild<QPushButton *>(QStringLiteral("SunnahDisableAll"));
+    QVERIFY(disableAll);
+    disableAll->click();
+    QVERIFY(!fajr->isChecked());
+    QVERIFY(!sleep->isChecked());
+    // The master switch is still on, so the rows stay editable.
+    QVERIFY(fajr->isEnabled());
+
+    master->setChecked(false);
+    QVERIFY(!fajr->isEnabled());
+    QVERIFY(!offset->isEnabled());
+
+    auto *enableAll = dialog.findChild<QPushButton *>(QStringLiteral("SunnahEnableAll"));
+    QVERIFY(enableAll);
+    enableAll->click();
+    QVERIFY(fajr->isChecked());
+    QVERIFY(sleep->isChecked());
+    master->setChecked(true);
+    offset->setValue(17);
+
+    auto *apply = dialogButton(&dialog, QDialogButtonBox::Apply);
+    QVERIFY(apply);
+    apply->click();
+    const QJsonObject config = configOf(core);
+    QCOMPARE(config.value(QStringLiteral("sunnah_enabled")).toBool(), true);
+    const QJsonArray items = config.value(QStringLiteral("sunnah_items")).toArray();
+    QCOMPARE(items.size(), 8);
+    QJsonObject fajrItem;
+    QJsonObject sleepItem;
+    for (const QJsonValue &value : items) {
+        const QJsonObject item = value.toObject();
+        if (item.value(QStringLiteral("id")).toString() == QStringLiteral("fajr")) {
+            fajrItem = item;
+        }
+        if (item.value(QStringLiteral("id")).toString() == QStringLiteral("sleep")) {
+            sleepItem = item;
+        }
+    }
+    QVERIFY(!fajrItem.isEmpty());
+    QVERIFY(!sleepItem.isEmpty());
+    QCOMPARE(fajrItem.value(QStringLiteral("offset")).toInt(), 17);
+    QVERIFY(fajrItem.value(QStringLiteral("enabled")).toBool());
+    QVERIFY(sleepItem.value(QStringLiteral("enabled")).toBool());
+    // The core keeps the anchor and the track list that the UI only displays.
+    QCOMPARE(fajrItem.value(QStringLiteral("anchor")).toString(),
+             QStringLiteral("fajr"));
+    QCOMPARE(fajrItem.value(QStringLiteral("tracks")).toArray().size(), 3);
 }
 
 void DialogTest::applyButtonTracksChanges() {

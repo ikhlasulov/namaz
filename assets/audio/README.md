@@ -7,10 +7,18 @@ Namaz ships a small audio set:
 | `ADHAN.ogg` | Built-in adhan for all prayers | Ahmad bin Abdul-Aziz Al-Nufais |
 | `BISMILLAH.ogg` | Startup / Bismillah sound | Mishary Rashid Alafasy |
 | `ALIHLAS.ogg` | Short surah for the Quran menu | Mishary Rashid Alafasy |
+| `sunnah/SURAH_018.mp3` | Al-Kahf, Friday reading | Mishary Rashid Alafasy |
+| `sunnah/SURAH_032.mp3` | As-Sajda, Friday Fajr and before sleep | Mishary Rashid Alafasy |
+| `sunnah/SURAH_067.mp3` | Al-Mulk, before sleep | Mishary Rashid Alafasy |
+| `sunnah/SURAH_076.mp3` | Al-Insan, Friday Fajr | Mishary Rashid Alafasy |
+| `sunnah/SURAH_112.mp3` | Al-Ikhlas, after every prayer | Mishary Rashid Alafasy |
+| `sunnah/SURAH_113.mp3` | Al-Falaq, after every prayer | Mishary Rashid Alafasy |
+| `sunnah/SURAH_114.mp3` | An-Nas, after every prayer | Mishary Rashid Alafasy |
 
 The recordings are freely available and may be used by anyone; the reciters
 did not state a licence.  See [`audio.LICENSE`](audio.LICENSE).
 
-Users can add their own adhan, dua, iqama and Quran recordings in
-**Preferences → Audio**.  Custom files and folders accept WAV, OGG, MP3 and
-FLAC.
+The `sunnah` set covers every surah used by the automatic reading schedule and
+is part of the package, exactly like the adhan.  Users can add their own
+adhan, dua, iqama and Quran recordings in **Preferences → Audio**, but the
+sunnah schedule always uses the bundled files.

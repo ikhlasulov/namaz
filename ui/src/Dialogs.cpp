@@ -10,6 +10,7 @@
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFont>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
@@ -952,7 +953,8 @@ PreferencesDialog::PreferencesDialog(void *core, QWidget *parent)
     generalLayout->setContentsMargins(Ui::pageMargin(), Ui::pageMargin(),
                                       Ui::pageMargin(), Ui::pageMargin());
     generalLayout->setSpacing(Ui::controlSpacing());
-    m_athanEnabled = new QCheckBox(tr("Enable audio (athan, reminders and startup)"), generalBox);
+    m_athanEnabled = new QCheckBox(
+        tr("Enable audio (athan, reminders, readings and startup)"), generalBox);
     m_athanEnabled->setObjectName(QStringLiteral("AthanEnabledCheck"));
     m_notifications = new QCheckBox(tr("Show desktop notifications"), generalBox);
     m_notifications->setObjectName(QStringLiteral("NotificationsCheck"));
@@ -1072,6 +1074,104 @@ PreferencesDialog::PreferencesDialog(void *core, QWidget *parent)
             &PreferencesDialog::updateStartupRow);
     audioLayout->addWidget(startupBox);
     audioLayout->addStretch(1);
+
+    // ── Sunnah reading ──────────────────────────────────────────────────
+    // The schedule itself lives in config.toml (Rust core).  This page only
+    // edits the toggles, the offsets and the folder: the anchor, the day and
+    // the track list are owned by the core and round-tripped untouched.
+    Page sunnahPage = addScrollPage(nav, tr("Sunnah Reading"),
+                                    QStringLiteral("media-playback-start"));
+    auto *sunnahLayout = sunnahPage.layout;
+    m_sunnahPage = sunnahPage.widget;
+
+    auto *sunnahEnableBox = compactBox(tr("Automatic readings"), m_sunnahPage);
+    auto *sunnahEnableLayout = new QVBoxLayout(sunnahEnableBox);
+    sunnahEnableLayout->setContentsMargins(Ui::pageMargin(), Ui::pageMargin(),
+                                           Ui::pageMargin(), Ui::pageMargin());
+    sunnahEnableLayout->setSpacing(Ui::controlSpacing());
+    m_sunnahEnabled = new QCheckBox(
+        tr("Play sunnah surahs automatically"), sunnahEnableBox);
+    m_sunnahEnabled->setObjectName(QStringLiteral("SunnahEnabledCheck"));
+    m_sunnahEnabled->setToolTip(
+        tr("Readings start at their prayer time plus the offset. The athan "
+           "always interrupts a reading; it continues after the prayer."));
+    sunnahEnableLayout->addWidget(m_sunnahEnabled);
+
+    auto *sunnahInfo = descriptionLabel(sunnahEnableBox);
+    sunnahInfo->setText(
+        tr("The recordings are bundled with Namaz and cannot be replaced. "
+           "A reading never covers the adhan: it pauses and continues after "
+           "the prayer."));
+    sunnahEnableLayout->addWidget(sunnahInfo);
+
+    auto *sunnahBulkRow = new QWidget(sunnahEnableBox);
+    auto *sunnahBulkLayout = new QHBoxLayout(sunnahBulkRow);
+    sunnahBulkLayout->setContentsMargins(0, 0, 0, 0);
+    sunnahBulkLayout->setSpacing(Ui::controlSpacing());
+    auto *sunnahEnableAll = new QPushButton(tr("Enable all"), sunnahBulkRow);
+    sunnahEnableAll->setObjectName(QStringLiteral("SunnahEnableAll"));
+    auto *sunnahDisableAll = new QPushButton(tr("Disable all"), sunnahBulkRow);
+    sunnahDisableAll->setObjectName(QStringLiteral("SunnahDisableAll"));
+    sunnahBulkLayout->addWidget(sunnahEnableAll);
+    sunnahBulkLayout->addWidget(sunnahDisableAll);
+    sunnahBulkLayout->addStretch(1);
+    sunnahEnableLayout->addWidget(sunnahBulkRow);
+
+    auto *sunnahResumeRow = new QWidget(sunnahEnableBox);
+    auto *sunnahResumeLayout = new QHBoxLayout(sunnahResumeRow);
+    sunnahResumeLayout->setContentsMargins(0, 0, 0, 0);
+    sunnahResumeLayout->setSpacing(Ui::controlSpacing());
+    sunnahResumeLayout->addWidget(
+        new QLabel(tr("Resume a reading after the iqama in"), sunnahResumeRow));
+    m_sunnahResume = new QSpinBox(sunnahResumeRow);
+    m_sunnahResume->setObjectName(QStringLiteral("SunnahResumeSpin"));
+    m_sunnahResume->setRange(0, 180);
+    m_sunnahResume->setSuffix(tr(" min"));
+    m_sunnahResume->setToolTip(
+        tr("The reading waits for the adhan and the congregational prayer; "
+           "this many minutes after the iqama it continues where it stopped."));
+    Ui::setFieldWidth(m_sunnahResume, 120);
+    sunnahResumeLayout->addWidget(m_sunnahResume);
+    sunnahResumeLayout->addStretch(1);
+    sunnahEnableLayout->addWidget(sunnahResumeRow);
+
+    auto *sunnahHint = descriptionLabel(sunnahEnableBox);
+    sunnahHint->setText(
+        tr("Times follow the prayer anchors, not fixed clock times, so the "
+           "schedule stays correct through the seasons. A reading missed by "
+           "more than five minutes is not replayed later."));
+    sunnahEnableLayout->addWidget(sunnahHint);
+    sunnahLayout->addWidget(sunnahEnableBox);
+
+    auto *sunnahScheduleBox = compactBox(tr("Schedule"), m_sunnahPage);
+    m_sunnahGrid = new QGridLayout(sunnahScheduleBox);
+    Ui::compactGrid(m_sunnahGrid);
+    const QString sunnahHeaders[] = {
+        QString(), tr("Reading"), tr("Offset"), tr("Today"), tr("Files")};
+    for (int column = 0; column < 5; ++column) {
+        if (sunnahHeaders[column].isEmpty()) {
+            continue;
+        }
+        auto *header = new QLabel(sunnahHeaders[column], sunnahScheduleBox);
+        Ui::styleCaption(header);
+        m_sunnahGrid->addWidget(header, 0, column);
+    }
+    m_sunnahGrid->setColumnStretch(1, 1);
+    sunnahLayout->addWidget(sunnahScheduleBox);
+
+    const QJsonArray initialSunnah =
+        configObject(m_core).value(QStringLiteral("sunnah_items")).toArray();
+    for (const QJsonValue &value : initialSunnah) {
+        addSunnahRow(value.toObject());
+    }
+
+    connect(sunnahEnableAll, &QPushButton::clicked, this,
+            [this] { setAllSunnah(true); });
+    connect(sunnahDisableAll, &QPushButton::clicked, this,
+            [this] { setAllSunnah(false); });
+    connect(m_sunnahEnabled, &QCheckBox::toggled, this,
+            [this](bool) { updateSunnahRows(); });
+    sunnahLayout->addStretch(1);
 
     // ── Journal (tracker) ───────────────────────────────────────────────
     // The tracker keeps its own settings in tracker.json, not in config.toml;
@@ -1747,6 +1847,291 @@ void PreferencesDialog::previewFolder(const QLineEdit *edit) {
     }
 }
 
+QString PreferencesDialog::sunnahItemTitle(const QString &id) const {
+    if (id == QStringLiteral("fajr")) {
+        return tr("After Fajr");
+    }
+    if (id == QStringLiteral("fajr_friday")) {
+        return tr("After Friday Fajr");
+    }
+    if (id == QStringLiteral("dhuhr")) {
+        return tr("After Dhuhr");
+    }
+    if (id == QStringLiteral("asr")) {
+        return tr("After Asr");
+    }
+    if (id == QStringLiteral("maghrib")) {
+        return tr("After Maghrib");
+    }
+    if (id == QStringLiteral("ishaa")) {
+        return tr("After Ishaa");
+    }
+    if (id == QStringLiteral("sleep")) {
+        return tr("Before sleep");
+    }
+    if (id == QStringLiteral("friday_kahf")) {
+        return tr("Friday: Al-Kahf");
+    }
+    return id;
+}
+
+QString PreferencesDialog::sunnahSurahName(int number) const {
+    switch (number) {
+    case 18:
+        return tr("Al-Kahf");
+    case 32:
+        return tr("As-Sajda");
+    case 67:
+        return tr("Al-Mulk");
+    case 76:
+        return tr("Al-Insan");
+    case 112:
+        return tr("Al-Ikhlas");
+    case 113:
+        return tr("Al-Falaq");
+    case 114:
+        return tr("An-Nas");
+    default:
+        return tr("Surah %1").arg(number);
+    }
+}
+
+QString PreferencesDialog::sunnahItemSubtitle(const QJsonObject &item) const {
+    QStringList parts;
+    const QJsonArray tracks = item.value(QStringLiteral("tracks")).toArray();
+    for (const QJsonValue &value : tracks) {
+        const QJsonObject track = value.toObject();
+        const QString source = track.value(QStringLiteral("source")).toString();
+        const int number = source.section(QLatin1Char(':'), 1, 1).toInt();
+        if (number <= 0) {
+            continue;
+        }
+        const QString name = sunnahSurahName(number);
+        const int repeat = qMax(1, track.value(QStringLiteral("repeat")).toInt(1));
+        parts.append(repeat > 1 ? tr("%1 ×%2").arg(name).arg(repeat) : name);
+    }
+    return parts.join(QStringLiteral(", "));
+}
+
+QString PreferencesDialog::sunnahAnchorText(const QJsonObject &item) const {
+    const QString anchor = item.value(QStringLiteral("anchor")).toString();
+    QString text;
+    if (anchor == QStringLiteral("shuruq")) {
+        text = tr("Sunrise");
+    } else if (anchor == QStringLiteral("dhuhr")) {
+        text = tr("Dhuhr");
+    } else if (anchor == QStringLiteral("asr")) {
+        text = tr("Asr");
+    } else if (anchor == QStringLiteral("maghrib")) {
+        text = tr("Maghrib");
+    } else if (anchor == QStringLiteral("ishaa")) {
+        text = tr("Ishaa");
+    } else {
+        text = tr("Fajr");
+    }
+    if (item.value(QStringLiteral("day")).toString() == QStringLiteral("friday")) {
+        text += QStringLiteral(" · ") + tr("Friday");
+    }
+    return text;
+}
+
+QString PreferencesDialog::sunnahTimeText(const QJsonObject &item,
+                                          const QJsonObject &day) const {
+    const QString anchor = item.value(QStringLiteral("anchor")).toString();
+    const char *anchors[] = {"fajr", "shuruq", "dhuhr", "asr", "maghrib", "ishaa"};
+    int index = -1;
+    for (int i = 0; i < 6; ++i) {
+        if (anchor == QLatin1String(anchors[i])) {
+            index = i;
+            break;
+        }
+    }
+    if (index < 0) {
+        return QStringLiteral("—");
+    }
+    const bool friday = day.value(QStringLiteral("date"))
+                            .toObject()
+                            .value(QStringLiteral("friday"))
+                            .toBool();
+    if (item.value(QStringLiteral("day")).toString() == QStringLiteral("friday")
+        && !friday) {
+        return tr("Friday only");
+    }
+    const QJsonArray times = day.value(QStringLiteral("times")).toArray();
+    if (index >= times.size()) {
+        return QStringLiteral("—");
+    }
+    const QJsonValue seconds =
+        times.at(index).toObject().value(QStringLiteral("seconds"));
+    if (!seconds.isDouble()) {
+        return QStringLiteral("—");
+    }
+    qint64 at = static_cast<qint64>(seconds.toDouble())
+              + static_cast<qint64>(item.value(QStringLiteral("offset")).toInt()) * 60;
+    at = ((at % 86400) + 86400) % 86400;
+    return QStringLiteral("%1:%2")
+        .arg(at / 3600, 2, 10, QLatin1Char('0'))
+        .arg((at % 3600) / 60, 2, 10, QLatin1Char('0'));
+}
+
+void PreferencesDialog::addSunnahRow(const QJsonObject &item) {
+    const QString id = item.value(QStringLiteral("id")).toString();
+    if (id.isEmpty() || !m_sunnahGrid || m_sunnahIds.contains(id)) {
+        return;
+    }
+    const int row = m_sunnahIds.size() + 1;
+
+    auto *check = new QCheckBox(m_sunnahPage);
+    check->setObjectName(QStringLiteral("SunnahItem_") + id);
+    check->setChecked(item.value(QStringLiteral("enabled")).toBool(true));
+    check->setAccessibleName(sunnahItemTitle(id));
+    check->setToolTip(sunnahItemTitle(id));
+
+    auto *text = new QWidget(m_sunnahPage);
+    auto *textLayout = new QVBoxLayout(text);
+    textLayout->setContentsMargins(0, 0, 0, 0);
+    textLayout->setSpacing(0);
+    auto *title = new QLabel(sunnahItemTitle(id), text);
+    QFont titleFont = title->font();
+    titleFont.setBold(true);
+    title->setFont(titleFont);
+    const QString subtitleText = sunnahItemSubtitle(item);
+    auto *subtitle = new QLabel(
+        subtitleText.isEmpty()
+            ? sunnahAnchorText(item)
+            : sunnahAnchorText(item) + QStringLiteral(" — ") + subtitleText,
+        text);
+    subtitle->setForegroundRole(QPalette::PlaceholderText);
+    subtitle->setWordWrap(true);
+    textLayout->addWidget(title);
+    textLayout->addWidget(subtitle);
+
+    auto *offset = new QSpinBox(m_sunnahPage);
+    offset->setObjectName(QStringLiteral("SunnahOffset_") + id);
+    offset->setRange(-180, 180);
+    offset->setSuffix(tr(" min"));
+    offset->setValue(item.value(QStringLiteral("offset")).toInt());
+    Ui::setFieldWidth(offset, 112);
+
+    auto *time = new QLabel(QStringLiteral("—"), m_sunnahPage);
+    time->setObjectName(QStringLiteral("SunnahTime_") + id);
+
+    auto *filesRow = new QWidget(m_sunnahPage);
+    auto *filesLayout = new QHBoxLayout(filesRow);
+    filesLayout->setContentsMargins(0, 0, 0, 0);
+    filesLayout->setSpacing(Ui::controlSpacing());
+    auto *files = new QLabel(filesRow);
+    files->setObjectName(QStringLiteral("SunnahFiles_") + id);
+    auto *preview = smallButton(filesRow, QStringLiteral("media-playback-start"),
+                                tr("Play the first surah of this reading"));
+    filesLayout->addWidget(files);
+    filesLayout->addWidget(preview);
+
+    m_sunnahGrid->addWidget(check, row, 0, Qt::AlignTop);
+    m_sunnahGrid->addWidget(text, row, 1);
+    m_sunnahGrid->addWidget(offset, row, 2, Qt::AlignTop);
+    m_sunnahGrid->addWidget(time, row, 3, Qt::AlignTop);
+    m_sunnahGrid->addWidget(filesRow, row, 4, Qt::AlignTop);
+
+    m_sunnahIds.append(id);
+    m_sunnahData.append(item);
+    m_sunnahCheck.append(check);
+    m_sunnahOffset.append(offset);
+    m_sunnahTime.append(time);
+    m_sunnahFiles.append(files);
+    m_sunnahSubtitle.append(subtitle);
+
+    connect(preview, &QToolButton::clicked, this,
+            [this, id] { previewSunnahItem(id); });
+    connect(offset, &QSpinBox::valueChanged, this,
+            [this](int) { updateSunnahTimes(); });
+}
+
+void PreferencesDialog::previewSunnahItem(const QString &id) {
+    const int row = m_sunnahIds.indexOf(id);
+    if (row < 0) {
+        return;
+    }
+    const QJsonArray tracks =
+        m_sunnahData.value(row).value(QStringLiteral("tracks")).toArray();
+    if (tracks.isEmpty()) {
+        return;
+    }
+    const QString source =
+        tracks.at(0).toObject().value(QStringLiteral("source")).toString();
+    const QString number = source.section(QLatin1Char(':'), 1, 1);
+    const QString text = takeCoreString(namaz_core_sunnah_files_json());
+    const QJsonObject files = QJsonDocument::fromJson(text.toUtf8()).object();
+    const QString path = files.value(number).toString();
+    if (path.isEmpty() || !namaz_core_play_path(path.toUtf8().constData())) {
+        QMessageBox::warning(
+            this, tr("Audio"),
+            tr("The bundled recording for surah %1 is missing.").arg(number));
+    }
+}
+
+void PreferencesDialog::setAllSunnah(bool enabled) {
+    for (QCheckBox *check : m_sunnahCheck) {
+        const QSignalBlocker blocker(check);
+        check->setChecked(enabled);
+    }
+    markDirty();
+}
+
+void PreferencesDialog::updateSunnahRows() {
+    if (!m_sunnahEnabled || m_sunnahIds.isEmpty()) {
+        return;
+    }
+    const QString text = takeCoreString(namaz_core_sunnah_files_json());
+    const QJsonObject files = QJsonDocument::fromJson(text.toUtf8()).object();
+    const bool on = m_sunnahEnabled->isChecked();
+    for (int row = 0; row < m_sunnahIds.size(); ++row) {
+        m_sunnahCheck[row]->setEnabled(on);
+        m_sunnahOffset[row]->setEnabled(on);
+        QStringList missing;
+        const QJsonArray tracks =
+            m_sunnahData.value(row).value(QStringLiteral("tracks")).toArray();
+        for (const QJsonValue &value : tracks) {
+            const QString source =
+                value.toObject().value(QStringLiteral("source")).toString();
+            const QString number = source.section(QLatin1Char(':'), 1, 1);
+            if (number.isEmpty() || missing.contains(number)) {
+                continue;
+            }
+            if (!files.contains(number)) {
+                missing.append(number);
+            }
+        }
+        if (m_sunnahFiles[row]) {
+            const bool complete = missing.isEmpty();
+            m_sunnahFiles[row]->setText(complete ? QStringLiteral("✓")
+                                                 : QStringLiteral("!"));
+            const QString tip = complete
+                                    ? tr("Included with Namaz")
+                                    : tr("Missing from the package: %1")
+                                          .arg(missing.join(QStringLiteral(", ")));
+            m_sunnahFiles[row]->setToolTip(tip);
+            m_sunnahFiles[row]->setAccessibleName(tip);
+        }
+    }
+    updateSunnahTimes();
+}
+
+void PreferencesDialog::updateSunnahTimes() {
+    if (m_sunnahTime.isEmpty() || !m_core) {
+        return;
+    }
+    const QString text = takeCoreString(namaz_core_today_json(m_core));
+    const QJsonObject day = QJsonDocument::fromJson(text.toUtf8()).object();
+    for (int row = 0; row < m_sunnahTime.size(); ++row) {
+        QJsonObject item = m_sunnahData.value(row);
+        if (row < m_sunnahOffset.size()) {
+            item.insert(QStringLiteral("offset"), m_sunnahOffset[row]->value());
+        }
+        m_sunnahTime[row]->setText(sunnahTimeText(item, day));
+    }
+}
+
 void PreferencesDialog::populate(const QJsonObject &config) {
     m_athanEnabled->setChecked(config.value(QStringLiteral("athan_enabled")).toBool(true));
     m_notifications->setChecked(
@@ -1859,6 +2244,36 @@ void PreferencesDialog::populate(const QJsonObject &config) {
     const QString locale = config.value(QStringLiteral("locale")).toString();
     m_language->setCurrentIndex(qMax(0, m_language->findData(
         locale.isEmpty() ? QStringLiteral("system") : locale)));
+
+    m_sunnahEnabled->setChecked(
+        config.value(QStringLiteral("sunnah_enabled")).toBool(true));
+    m_sunnahResume->setValue(
+        config.value(QStringLiteral("sunnah_resume_minutes")).toInt(10));
+    const QJsonArray sunnahItems =
+        config.value(QStringLiteral("sunnah_items")).toArray();
+    for (const QJsonValue &value : sunnahItems) {
+        const QJsonObject item = value.toObject();
+        const QString id = item.value(QStringLiteral("id")).toString();
+        int row = m_sunnahIds.indexOf(id);
+        if (row < 0) {
+            addSunnahRow(item);
+            row = m_sunnahIds.indexOf(id);
+        }
+        if (row < 0) {
+            continue;
+        }
+        m_sunnahData[row] = item;
+        m_sunnahCheck[row]->setChecked(
+            item.value(QStringLiteral("enabled")).toBool(true));
+        m_sunnahOffset[row]->setValue(
+            item.value(QStringLiteral("offset")).toInt());
+        const QString subtitle = sunnahItemSubtitle(item);
+        m_sunnahSubtitle[row]->setText(
+            subtitle.isEmpty()
+                ? sunnahAnchorText(item)
+                : sunnahAnchorText(item) + QStringLiteral(" — ") + subtitle);
+    }
+    updateSunnahRows();
     updateMasjidScreens();
     populateTracker();
     if (m_applyButton) {
@@ -2049,6 +2464,17 @@ bool PreferencesDialog::apply() {
     config.insert(QStringLiteral("dbus_interval"), m_dbusInterval->value());
     config.insert(QStringLiteral("masjid_screen"), m_masjidScreen->currentData().toInt());
     config.insert(QStringLiteral("locale"), m_language->currentData().toString());
+
+    QJsonArray sunnahItems;
+    for (int row = 0; row < m_sunnahIds.size(); ++row) {
+        QJsonObject item = m_sunnahData.value(row);
+        item.insert(QStringLiteral("enabled"), m_sunnahCheck[row]->isChecked());
+        item.insert(QStringLiteral("offset"), m_sunnahOffset[row]->value());
+        sunnahItems.append(item);
+    }
+    config.insert(QStringLiteral("sunnah_enabled"), m_sunnahEnabled->isChecked());
+    config.insert(QStringLiteral("sunnah_resume_minutes"), m_sunnahResume->value());
+    config.insert(QStringLiteral("sunnah_items"), sunnahItems);
 
     // Tracker settings live in tracker.json; keep saving config.toml even when
     // the tracker fails, so a broken tracker file cannot block preferences.

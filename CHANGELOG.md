@@ -4,6 +4,19 @@ All notable changes to Namaz are documented here.  The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-04
+
+### Added
+
+- Automatic sunnah readings.  A new "Sunnah Reading" preferences page
+  schedules full surahs that ship with Namaz, like the adhan: after Fajr,
+  Dhuhr, Asr, Maghrib and Ishaa, the Friday readings (As-Sajda, Al-Insan and
+  Al-Kahf) and a reading before sleep.  Times follow the prayer anchors and
+  each item can be switched off or moved by its own offset.  A reading never
+  covers the adhan: it pauses, and continues from the same place after the
+  congregational prayer.  Everything is enabled by default; the recordings
+  cannot be replaced.
+
 ## [1.1.14] - 2026-12-03
 
 ### Fixed

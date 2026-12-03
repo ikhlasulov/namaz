@@ -2,9 +2,21 @@ The audio files in this directory were recorded by third parties.
 
 Credits:
 
-  ADHAN.ogg      Adhan (call to prayer) — Ahmad bin Abdul-Aziz Al-Nufais
-  BISMILLAH.ogg  Bismillah, Quran recitation — Mishary Rashid Alafasy
-  ALIHLAS.ogg    Surah Al-Ikhlas, Quran recitation — Mishary Rashid Alafasy
+  ADHAN.ogg            Adhan (call to prayer) — Ahmad bin Abdul-Aziz Al-Nufais
+  BISMILLAH.ogg        Bismillah, Quran recitation — Mishary Rashid Alafasy
+  ALIHLAS.ogg          Surah Al-Ikhlas, Quran recitation — Mishary Rashid Alafasy
+
+  sunnah/SURAH_018.mp3 Surah Al-Kahf — Mishary Rashid Alafasy
+  sunnah/SURAH_032.mp3 Surah As-Sajda — Mishary Rashid Alafasy
+  sunnah/SURAH_067.mp3 Surah Al-Mulk — Mishary Rashid Alafasy
+  sunnah/SURAH_076.mp3 Surah Al-Insan — Mishary Rashid Alafasy
+  sunnah/SURAH_112.mp3 Surah Al-Ikhlas — Mishary Rashid Alafasy
+  sunnah/SURAH_113.mp3 Surah Al-Falaq — Mishary Rashid Alafasy
+  sunnah/SURAH_114.mp3 Surah An-Nas — Mishary Rashid Alafasy
 
 The recordings are freely available and may be used by anyone, but the
 reciters did not state a licence.
+
+The files in `sunnah/` are bundled with Namaz for the automatic reading
+schedule.  They are not user-replaceable files: the application plays the
+shipped recordings only.

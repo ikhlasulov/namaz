@@ -2,10 +2,12 @@
 
 #include <QDialog>
 #include <QJsonObject>
+#include <QList>
 
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QGridLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -95,6 +97,16 @@ private:
     void updateStartupRow();
     void updateReminderAudioRow();
     void updateMasjidScreens();
+    void updateSunnahRows();
+    void updateSunnahTimes();
+    void addSunnahRow(const QJsonObject &item);
+    void previewSunnahItem(const QString &id);
+    void setAllSunnah(bool enabled);
+    QString sunnahTimeText(const QJsonObject &item, const QJsonObject &day) const;
+    QString sunnahItemTitle(const QString &id) const;
+    QString sunnahItemSubtitle(const QJsonObject &item) const;
+    QString sunnahAnchorText(const QJsonObject &item) const;
+    QString sunnahSurahName(int number) const;
     void browseFile(QLineEdit *target);
     void browseFolder(QLineEdit *target);
     void previewSound(const QString &name);
@@ -174,5 +186,16 @@ private:
     QComboBox *m_timeFormat = nullptr;
     QComboBox *m_masjidScreen = nullptr;
     QComboBox *m_language = nullptr;
+    QCheckBox *m_sunnahEnabled = nullptr;
+    QSpinBox *m_sunnahResume = nullptr;
+    QWidget *m_sunnahPage = nullptr;
+    QGridLayout *m_sunnahGrid = nullptr;
+    QList<QString> m_sunnahIds;
+    QList<QJsonObject> m_sunnahData;
+    QList<QCheckBox *> m_sunnahCheck;
+    QList<QSpinBox *> m_sunnahOffset;
+    QList<QLabel *> m_sunnahTime;
+    QList<QLabel *> m_sunnahFiles;
+    QList<QLabel *> m_sunnahSubtitle;
     QPushButton *m_applyButton = nullptr;
 };

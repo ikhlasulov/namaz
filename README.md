@@ -47,6 +47,11 @@ Qt 6 Widgets.
 - **Qibla compass** with true bearing and cardinal direction.
 - **Adhan, reminders and iqama**: built-in audio, per-prayer modes, custom
   files and folders.
+- **Sunnah readings**: schedule full surahs to play after a prayer, on a
+  Friday or before sleep.  Each item has its own offset from the prayer time,
+  can be toggled separately, and never covers the adhan: a reading pauses for
+  the prayer and continues from the same place afterwards.  The recordings
+  ship with Namaz, exactly like the adhan.
 - **Desktop integration**: tray icon, notifications, D-Bus API, autostart,
   screen-locker support and a Masjid full-screen view.
 - **Prayer journal**: track the five obligatory prayers and Witr, confirm or

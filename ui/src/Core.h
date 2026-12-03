@@ -58,6 +58,7 @@ int namaz_core_play_reminder_ping(void);
 void namaz_core_close_notifications(void);
 char *namaz_core_available_sounds_json(void);
 char *namaz_core_athan_sounds_json(void);
+char *namaz_core_sunnah_files_json(void);
 int namaz_core_sound_exists(const char *name);
 }
 

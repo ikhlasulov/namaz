@@ -72,7 +72,8 @@ The install step provides:
 | `share/metainfo/io.github.ikhlasulov.Namaz.metainfo.xml` | AppStream data |
 | `share/icons/hicolor/*/apps/io.github.ikhlasulov.Namaz.png` | 16–512 px icons |
 | `share/icons/hicolor/scalable/apps/io.github.ikhlasulov.Namaz.svg` | scalable icon |
-| `share/namaz/wave/*.ogg` | bundled recordings |
+| `share/namaz/wave/*.ogg` | bundled recordings (adhan, Bismillah, Al-Ikhlas) |
+| `share/namaz/wave/sunnah/*.mp3` | bundled surah recordings for the sunnah schedule |
 | `share/namaz/audio.LICENSE`, `share/namaz/cities.LICENSE` | asset licences |
 | `share/licenses/namaz/LICENSE` | GPL text |
 

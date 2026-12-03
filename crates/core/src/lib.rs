@@ -10,6 +10,7 @@
 
 mod audio;
 mod cities;
+mod sunnah;
 
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -125,6 +126,12 @@ pub struct Config {
     pub masjid_screen: i32,
     pub show_qiblah: bool,
     pub hijri_calendar: bool,
+    /// Automatic sunnah readings: master switch, how long to wait after the
+    /// iqama before continuing an interrupted reading, and the schedule
+    /// itself.  The recordings ship with Namaz; there is no folder setting.
+    pub sunnah_enabled: bool,
+    pub sunnah_resume_minutes: i32,
+    pub sunnah_items: Vec<sunnah::SunnahItem>,
 }
 
 fn default_sounds() -> [String; 6] {
@@ -203,6 +210,9 @@ impl Default for Config {
             masjid_screen: 0,
             show_qiblah: true,
             hijri_calendar: true,
+            sunnah_enabled: true,
+            sunnah_resume_minutes: 10,
+            sunnah_items: sunnah::default_items(),
         }
     }
 }
@@ -259,6 +269,11 @@ fn migrate_config(cfg: &mut Config) {
     }
     cfg.iqama[1] = 0;
     cfg.iqama_on[1] = false;
+    // Presets added by a newer version appear in an existing config without
+    // touching the items the user already has.
+    sunnah::merge_defaults(&mut cfg.sunnah_items);
+    cfg.sunnah_items = sunnah::sanitize(std::mem::take(&mut cfg.sunnah_items));
+    cfg.sunnah_resume_minutes = cfg.sunnah_resume_minutes.clamp(0, 180);
 }
 
 fn load_config_from(path: &std::path::Path) -> Config {
@@ -640,6 +655,18 @@ fn push_reminder_event(
 /// when the application starts late or the machine wakes from sleep.
 const EVENT_GRACE_SECONDS: i64 = 5;
 
+/// How late an automatic sunnah reading may still start.
+///
+/// A reading is not an alarm: when the machine wakes from a short sleep or the
+/// UI stalls for a moment, the recitation should still happen.  Five minutes
+/// is short enough that a reading missed hours ago is never replayed, which is
+/// the same rule the athan follows.
+const SUNNAH_GRACE_SECONDS: i64 = 300;
+
+/// How long the core keeps trying to resume an interrupted reading when
+/// something else (a reminder sound, a preview) is still playing.
+const SUNNAH_RESUME_RETRY_SECONDS: i64 = 600;
+
 fn event_time(date: NaiveDate, seconds: i64) -> NaiveDateTime {
     date.and_hms_opt(0, 0, 0)
         .unwrap_or_else(|| date.and_hms_opt(12, 0, 0).expect("valid noon"))
@@ -763,6 +790,9 @@ pub struct Core {
     /// `i` while the tracker shows its own notification with Confirm/Skip.
     /// Runtime only: never written to `config.toml`.
     tracker_mask: u32,
+    /// When an interrupted sunnah reading continues after the prayer.
+    /// Runtime only; never written to `config.toml`.
+    sunnah_resume_at: Option<NaiveDateTime>,
 }
 
 impl Core {
@@ -776,6 +806,7 @@ impl Core {
             seen_events: std::collections::HashSet::new(),
             last_date: today,
             tracker_mask: 0,
+            sunnah_resume_at: None,
         }
     }
 
@@ -1094,6 +1125,26 @@ impl Core {
         let seed = (now_naive.time().num_seconds_from_midnight() as u64)
             ^ (today.num_days_from_ce() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
 
+        // Continue a reading that an adhan interrupted, but only after the
+        // prayer itself and only while nothing else owns the speakers.
+        if let Some(at) = self.sunnah_resume_at {
+            let allowed = self.cfg.sunnah_enabled && self.cfg.athan_enabled;
+            if !allowed {
+                audio::discard_sunnah_resume();
+                self.sunnah_resume_at = None;
+            } else if now_naive >= at {
+                if !audio::has_paused_sunnah() {
+                    self.sunnah_resume_at = None;
+                } else if !audio::is_athan_active() && !audio::is_playing() {
+                    audio::resume_sunnah();
+                    self.sunnah_resume_at = None;
+                } else if (now_naive - at).num_seconds() > SUNNAH_RESUME_RETRY_SECONDS {
+                    audio::discard_sunnah_resume();
+                    self.sunnah_resume_at = None;
+                }
+            }
+        }
+
         // Check yesterday/today/tomorrow so a reminder just before Fajr or an
         // iqama after Ishaa is handled even when it belongs to an adjacent
         // calendar day.  Events are only delivered inside the strict grace
@@ -1252,11 +1303,28 @@ impl Core {
                     EVENT_GRACE_SECONDS,
                 ) && self.seen_events.insert(key)
                 {
+                    // Read the flag before the adhan replaces the sink, but
+                    // only schedule a resume when the reading was not stopped
+                    // on purpose.
+                    let was_sunnah = audio::is_sunnah_active();
                     if self.cfg.stop_audio_on_prayer {
                         audio::stop();
                     }
                     if self.cfg.athan_enabled {
                         self.play_athan_audio(i);
+                    }
+                    if was_sunnah && !self.cfg.stop_audio_on_prayer && self.cfg.sunnah_enabled {
+                        let iqama = if self.cfg.iqama_on[i] {
+                            self.cfg.iqama[i].max(0) as i64
+                        } else {
+                            0
+                        };
+                        let resume = sunnah::resume_seconds(
+                            seconds,
+                            iqama as i32,
+                            self.cfg.sunnah_resume_minutes,
+                        );
+                        self.sunnah_resume_at = Some(event_time(schedule, resume));
                     }
                     if self.cfg.notifications_enabled && !self.tracker_notification_masked(i) {
                         if is_russian(&self.cfg) {
@@ -1275,6 +1343,75 @@ impl Core {
                         "type": "athan",
                         "prayer": i,
                         "name": PRAYER_LABELS[i],
+                    }));
+                }
+            }
+
+            // Automatic sunnah readings.  They share the event loop with the
+            // athan, so an athan that is due in the same second always starts
+            // first and a reading never covers it.
+            if self.cfg.sunnah_enabled && self.cfg.athan_enabled {
+                let friday = schedule.weekday() == chrono::Weekday::Fri;
+                for item in &self.cfg.sunnah_items {
+                    if !item.enabled || !sunnah::day_matches(&item.day, friday) {
+                        continue;
+                    }
+                    let Some(index) = sunnah::anchor_index(&item.anchor) else {
+                        continue;
+                    };
+                    let Some(anchor_seconds) = times[index].seconds_of_day() else {
+                        continue;
+                    };
+                    let at_seconds = anchor_seconds as i64 + item.offset as i64 * 60;
+                    if !due_at(
+                        now_naive,
+                        event_time(schedule, at_seconds),
+                        SUNNAH_GRACE_SECONDS,
+                    ) {
+                        continue;
+                    }
+                    let key = format!("{day_key}:sunnah:{}:{at_seconds}", item.id);
+                    if !self.seen_events.insert(key) {
+                        continue;
+                    }
+                    let expanded = sunnah::expand(&item.tracks);
+                    if expanded.paths.is_empty() {
+                        if expanded.missing > 0 {
+                            eprintln!(
+                                "sunnah: {} has no bundled recording ({} missing)",
+                                item.id, expanded.missing
+                            );
+                        }
+                        events.push(json!({
+                            "type": "sunnah",
+                            "id": item.id,
+                            "tracks": 0,
+                            "started": false,
+                        }));
+                        continue;
+                    }
+                    let started = if audio::is_sunnah_active() || audio::has_paused_sunnah() {
+                        // The previous reading (or the one waiting for the
+                        // prayer to end) gets the new tracks appended, so a
+                        // long surah is never cut by the next item.
+                        let appended = audio::append_sunnah_paths(&expanded.paths);
+                        if !appended && !audio::is_athan_active() {
+                            // The reading ended between the check and the
+                            // append; start the new one instead of losing it.
+                            audio::play_sunnah_paths(&expanded.paths)
+                        } else {
+                            appended
+                        }
+                    } else if audio::is_athan_active() {
+                        false
+                    } else {
+                        audio::play_sunnah_paths(&expanded.paths)
+                    };
+                    events.push(json!({
+                        "type": "sunnah",
+                        "id": item.id,
+                        "tracks": expanded.paths.len(),
+                        "started": started,
                     }));
                 }
             }
@@ -2176,6 +2313,21 @@ pub extern "C" fn namaz_core_apply_preferences_json(
     core.cfg.iqama = json_i32_array(&value, "iqama", core.cfg.iqama);
     core.cfg.iqama_on = json_bool_array(&value, "iqama_on", core.cfg.iqama_on);
     core.cfg.sounds = json_string_array(&value, "sounds", core.cfg.sounds.clone());
+    core.cfg.sunnah_enabled = json_bool(&value, "sunnah_enabled", core.cfg.sunnah_enabled);
+    core.cfg.sunnah_resume_minutes = json_i32(
+        &value,
+        "sunnah_resume_minutes",
+        core.cfg.sunnah_resume_minutes,
+    )
+    .clamp(0, 180);
+    if let Some(items) = value.get("sunnah_items") {
+        if let Ok(parsed) = serde_json::from_value::<Vec<sunnah::SunnahItem>>(items.clone()) {
+            core.cfg.sunnah_items = sunnah::sanitize(parsed);
+        }
+    }
+    if !core.cfg.sunnah_enabled || !core.cfg.athan_enabled {
+        audio::discard_sunnah_resume();
+    }
     // Sunrise is not a congregational prayer.
     core.cfg.iqama[1] = 0;
     core.cfg.iqama_on[1] = false;
@@ -2332,6 +2484,20 @@ pub extern "C" fn namaz_core_athan_sounds_json() -> *mut c_char {
     into_c_string(json!(audio::available_athan_sounds()))
 }
 
+/// Surah recordings bundled with Namaz, keyed by surah number.
+///
+/// The preferences dialog uses this to show that a schedule item is complete.
+/// The same resolver is used when the reading starts, so the indicator cannot
+/// disagree with what is played.
+#[no_mangle]
+pub extern "C" fn namaz_core_sunnah_files_json() -> *mut c_char {
+    let mut map = serde_json::Map::new();
+    for (surah, path) in sunnah::bundled_surah_files() {
+        map.insert(surah.to_string(), json!(path.to_string_lossy()));
+    }
+    into_c_string(Value::Object(map))
+}
+
 #[no_mangle]
 pub extern "C" fn namaz_core_sound_exists(name: *const c_char) -> i32 {
     match unsafe { c_str(name) } {
@@ -2352,6 +2518,7 @@ mod tests {
             seen_events: std::collections::HashSet::new(),
             last_date: selected,
             tracker_mask: 0,
+            sunnah_resume_at: None,
         }
     }
 
@@ -3049,6 +3216,134 @@ mod tests {
         let fallback = load_config_from(&path);
         assert_eq!(fallback.city, Config::default().city);
         assert!(path.with_extension("toml.broken").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn sunnah_test_core(date: NaiveDate) -> (Core, i64, FixedOffset) {
+        let mut cfg = Config::default();
+        cfg.city = "Palembang".into();
+        cfg.latitude = -2.9055;
+        cfg.longitude = 104.7612;
+        cfg.timezone = 7.0;
+        cfg.athan_enabled = true;
+        cfg.notifications_enabled = false;
+        cfg.reminder_visual_notification = false;
+        cfg.sunnah_enabled = true;
+        let times = get_prayer_times(
+            &location(&cfg, date),
+            &method(&cfg),
+            &Date::new(date.year(), date.month() as i32, date.day() as i32),
+        );
+        let fajr = times[0].seconds_of_day().unwrap() as i64;
+        let offset = FixedOffset::east_opt(7 * 3600).unwrap();
+        (test_core(cfg, date), fajr, offset)
+    }
+
+    fn at_seconds(
+        offset: FixedOffset,
+        date: NaiveDate,
+        seconds: i64,
+    ) -> chrono::DateTime<FixedOffset> {
+        offset
+            .with_ymd_and_hms(date.year(), date.month(), date.day(), 0, 0, 0)
+            .single()
+            .unwrap()
+            + ChronoDuration::seconds(seconds)
+    }
+
+    fn has_sunnah_event(value: &Value, id: &str) -> bool {
+        value
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|event| event["type"] == "sunnah" && event["id"] == id)
+    }
+
+    #[test]
+    fn sunnah_reading_fires_at_its_offset_and_only_once() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, fajr, offset) = sunnah_test_core(date);
+        let now = at_seconds(offset, date, fajr + 12 * 60 + 1);
+        assert!(has_sunnah_event(&core.tick_at(now), "fajr"));
+        assert!(!has_sunnah_event(
+            &core.tick_at(now + ChronoDuration::seconds(1)),
+            "fajr"
+        ));
+    }
+
+    #[test]
+    fn sunnah_reading_rejects_a_stale_start() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, fajr, offset) = sunnah_test_core(date);
+        // Inside the five-minute grace the reading still happens.
+        let inside = at_seconds(offset, date, fajr + 12 * 60 + 4 * 60);
+        assert!(has_sunnah_event(&core.tick_at(inside), "fajr"));
+
+        // Hours later it must not be replayed, like the athan.
+        let (mut late, _, _) = sunnah_test_core(date);
+        let after = at_seconds(offset, date, fajr + 12 * 60 + 60 * 60);
+        assert!(!has_sunnah_event(&late.tick_at(after), "fajr"));
+    }
+
+    #[test]
+    fn sunnah_reading_honors_the_master_switch() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, fajr, offset) = sunnah_test_core(date);
+        core.cfg.sunnah_enabled = false;
+        let now = at_seconds(offset, date, fajr + 12 * 60 + 1);
+        assert!(!has_sunnah_event(&core.tick_at(now), "fajr"));
+
+        // A disabled item stays silent while the others still run.
+        let (mut core, _, _) = sunnah_test_core(date);
+        for item in &mut core.cfg.sunnah_items {
+            if item.id == "fajr" {
+                item.enabled = false;
+            }
+        }
+        assert!(!has_sunnah_event(&core.tick_at(now), "fajr"));
+    }
+
+    #[test]
+    fn friday_items_run_only_on_friday() {
+        let friday = NaiveDate::from_ymd_opt(2026, 11, 6).unwrap();
+        assert_eq!(friday.weekday(), chrono::Weekday::Fri);
+        let (mut core, fajr, offset) = sunnah_test_core(friday);
+        let now = at_seconds(offset, friday, fajr + 20 * 60 + 1);
+        assert!(has_sunnah_event(&core.tick_at(now), "fajr_friday"));
+
+        let sunday = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, fajr, offset) = sunnah_test_core(sunday);
+        let now = at_seconds(offset, sunday, fajr + 20 * 60 + 1);
+        assert!(!has_sunnah_event(&core.tick_at(now), "fajr_friday"));
+    }
+
+    #[test]
+    fn sunnah_schedule_survives_the_config_roundtrip() {
+        let dir = std::env::temp_dir().join(format!(
+            "namaz-sunnah-config-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let mut cfg = Config::default();
+        let fajr = cfg
+            .sunnah_items
+            .iter_mut()
+            .find(|item| item.id == "fajr")
+            .unwrap();
+        fajr.enabled = false;
+        fajr.offset = 33;
+        assert!(save_config_to(&cfg, &path));
+        let loaded = load_config_from(&path);
+        assert_eq!(loaded.sunnah_items.len(), sunnah::default_items().len());
+        let fajr = loaded
+            .sunnah_items
+            .iter()
+            .find(|item| item.id == "fajr")
+            .unwrap();
+        assert!(!fajr.enabled);
+        assert_eq!(fajr.offset, 33);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

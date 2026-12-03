@@ -100,6 +100,38 @@ still gets the Confirm/Skip notification while the prayer window is open.  The
 mark is persisted, so the reminder is shown once per record, survives a
 restart without repeating, and a closed window stays silent.
 
+## Sunnah readings
+
+`crates/core/src/sunnah.rs` owns the schedule.  Items live in `config.toml` as
+`[[sunnah_items]]` (id, enabled, anchor, offset in minutes, day and a list of
+`{ source = "surah:N", repeat }` tracks); `sunnah::default_items()` ships the
+presets and `migrate_config` appends presets that an older config does not
+know yet.  Anchors are the six computed prayer times, never fixed clock
+times, so the schedule follows the seasons.  `tick_at` checks the same
+yesterday/today/tomorrow loop as the adhan and uses a five-minute grace
+window: a reading missed during a short sleep still starts, a reading missed
+hours ago is not replayed.
+
+A reading never covers the adhan.  When an adhan is queued while a reading
+plays, the audio worker remembers the playlist, the current track and the
+offset inside it, then closes the output as usual.  The core schedules a
+continuation for `prayer + iqama + sunnah_resume_minutes` (10 by default) and
+calls `audio::resume_sunnah` once the adhan is over and nothing else owns the
+speakers; `Decoder::skip_duration` rebuilds the source at the saved offset.
+Tracks that become due while a reading is playing (the Friday Fajr queue) are
+appended instead of cutting it.  `Stop`, `stop_audio_on_prayer` and a disabled
+master switch discard the saved position.
+
+Files are resolved from a fixed bundled set, exactly like the adhan:
+`<wave dir>/sunnah/SURAH_<NNN>.mp3`.  There is no folder setting and no way to
+substitute a recording.  `sunnah::surah_file` builds the name for a surah
+number and `namaz_core_sunnah_files_json` exposes the same resolver to the
+preferences dialog (a ✓ in the Files column).  The Flatpak, portable, AppImage,
+CMake install and user-install paths all copy `assets/audio/sunnah` into
+`share/namaz/wave/sunnah`; `audio::sunnah_dir` also looks next to the
+executable and in the source tree so a development build works without an
+install.
+
 ## Configuration
 
 The config directory is `$XDG_CONFIG_HOME/namaz/config.toml` (or

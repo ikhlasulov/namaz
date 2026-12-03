@@ -120,6 +120,15 @@ release is broken, publish the next patch version.
   played the adhan when the app started ten minutes late or the machine woke
   from sleep.  The guard tests are `tick_plays_athan_on_time` and
   `tick_does_not_replay_stale_athan`.
+- **Sunnah readings never cover the adhan.** The scheduled readings live in
+  `[[sunnah_items]]` in `config.toml` and are checked by `tick_at` with a
+  five-minute grace window (they may recover a short sleep, never replay
+  hours later).  An adhan interrupts a reading; the audio worker remembers the
+  track and offset and the core resumes it after the prayer at
+  `prayer + iqama + sunnah_resume_minutes`.  Tracks that become due while a
+  reading plays are appended, never cut in.  Guard tests:
+  `sunnah_reading_fires_at_its_offset_and_only_once`,
+  `sunnah_reading_rejects_a_stale_start`, `friday_items_run_only_on_friday`.
 - **Journal reminders never get lost.** The tracker reports the prayer that is
   currently due through `PrayerTracker::activeReminder()`; the UI decides how
   often to repeat it with `ReminderRepeat` (`repeat_minutes`, default 5, and
@@ -160,7 +169,9 @@ release is broken, publish the next patch version.
 - Version: `VERSION` is the single source of truth; tag is `vX.Y.Z`
 - Licence: GPL-3.0-or-later
 - Free assets only:
-  - audio: Quran recitation (Bismillah, Al-Ikhlas) by Mishary Rashid Alafasy, adhan by Ahmad bin Abdul-Aziz Al-Nufais (no licence stated)
+  - audio: Quran recitation by Mishary Rashid Alafasy (Bismillah, Al-Ikhlas
+    and the bundled sunnah surahs 18, 32, 67, 76, 112, 113 and 114), adhan by
+    Ahmad bin Abdul-Aziz Al-Nufais (no licence stated)
   - cities: GeoNames `cities5000` (`assets/cities.json`, CC BY 4.0)
   - no Salaat Time executables, DLLs, WAVs, screenshots or city XML
 

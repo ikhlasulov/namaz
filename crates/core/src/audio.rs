@@ -36,13 +36,40 @@ use rodio::{Decoder, OutputStream, OutputStreamHandle, Sink, Source};
 /// device.
 const STALL_TIMEOUT: Duration = Duration::from_secs(3);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// Preview, startup sound, reminder: anything that is not an adhan and is
+    /// not an automatic sunnah reading.
+    Other,
+    Athan,
+    Sunnah,
+}
+
 enum Command {
-    Play(Vec<PathBuf>, f32, bool),
+    Play(Vec<PathBuf>, f32, Kind),
+    /// Extend the sunnah reading that is currently playing (or waiting to
+    /// resume after the prayer) instead of cutting it off.
+    Append(Vec<PathBuf>),
+    /// Continue a reading that was interrupted by an adhan.
+    Resume,
     /// Short two-tone beep that asks for attention without touching the
     /// adhan flag.  Used when the journal reminder is repeated.
     Ping(f32),
     Stop,
     SetVolume(f32),
+}
+
+/// A sunnah reading interrupted by the adhan.
+///
+/// The output device is closed when playback stops (that is what lets Namaz
+/// recover from a dead PipeWire/Bluetooth device), so the position cannot be
+/// preserved by keeping a paused sink around.  Instead the playlist, the
+/// current track and the offset inside it are remembered and the source is
+/// rebuilt with `skip_duration` when the reading continues.
+struct PausedSunnah {
+    paths: Vec<PathBuf>,
+    index: usize,
+    offset: Duration,
 }
 
 static TX: OnceLock<Mutex<Sender<Command>>> = OnceLock::new();
@@ -52,7 +79,34 @@ static PLAYING: AtomicBool = AtomicBool::new(false);
 /// The frontend uses it to show the journal reminder after the adhan instead
 /// of covering the beginning of the recitation.
 static ATHAN: AtomicBool = AtomicBool::new(false);
+/// True while an automatic sunnah reading owns the output.
+static SUNNAH: AtomicBool = AtomicBool::new(false);
+static PAUSED: OnceLock<Mutex<Option<PausedSunnah>>> = OnceLock::new();
 static VOLUME: AtomicU32 = AtomicU32::new(90);
+
+fn paused_sunnah() -> &'static Mutex<Option<PausedSunnah>> {
+    PAUSED.get_or_init(|| Mutex::new(None))
+}
+
+fn remember_paused(paths: &[PathBuf], index: usize, offset: Duration) {
+    if paths.is_empty() {
+        return;
+    }
+    let index = index.min(paths.len() - 1);
+    if let Ok(mut slot) = paused_sunnah().lock() {
+        *slot = Some(PausedSunnah {
+            paths: paths.to_vec(),
+            index,
+            offset,
+        });
+    }
+}
+
+fn clear_paused() {
+    if let Ok(mut slot) = paused_sunnah().lock() {
+        *slot = None;
+    }
+}
 
 /// Audio shipped with Namaz.  The public build includes one adhan, one
 /// Bismillah and one short surah; users can add their own recordings through
@@ -64,7 +118,8 @@ pub const BISMILLAH_SOUNDS: &[&str] = &["BISMILLAH"];
 
 pub const AUDIO_EXTENSIONS: &[&str] = &["wav", "ogg", "mp3", "flac"];
 
-fn wave_dir() -> PathBuf {
+/// Directory that holds the bundled recordings (and `sunnah/` inside it).
+pub(crate) fn wave_dir() -> PathBuf {
     WAVE_DIR.get_or_init(resolve_wave_dir).clone()
 }
 
@@ -105,6 +160,41 @@ fn resolve_wave_dir() -> PathBuf {
     }
     // Development fallback: the bundled recordings live next to the project.
     manifest.join("../../assets/audio")
+}
+
+/// Directory with the surah recordings that ship with Namaz.
+///
+/// These are part of the package, exactly like the adhan, so they must not be
+/// looked up in the user-writable wave directory only: an older user install
+/// can shadow it and would silently hide the bundled set.  The candidates
+/// mirror `resolve_wave_dir`, but always point at a `sunnah` folder.
+pub(crate) fn sunnah_dir() -> PathBuf {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let mut candidates = Vec::new();
+        if let Some(dir) = std::env::var_os("NAMAZ_WAVE_DIR") {
+            candidates.push(PathBuf::from(dir).join("sunnah"));
+        }
+        candidates.push(PathBuf::from("/app/share/namaz/wave/sunnah"));
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                candidates.push(dir.join("../share/namaz/wave/sunnah"));
+                candidates.push(dir.join("share/namaz/wave/sunnah"));
+                candidates.push(dir.join("assets/audio/sunnah"));
+            }
+        }
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        candidates.push(manifest.join("../../assets/audio/sunnah"));
+        if let Ok(cwd) = std::env::current_dir() {
+            candidates.push(cwd.join("assets/audio/sunnah"));
+            candidates.push(cwd.join("share/namaz/wave/sunnah"));
+        }
+        candidates
+            .into_iter()
+            .find(|candidate| candidate.is_dir())
+            .unwrap_or_else(|| wave_dir().join("sunnah"))
+    })
+    .clone()
 }
 
 fn find_audio_file(dir: &Path, name: &str) -> Option<PathBuf> {
@@ -169,6 +259,26 @@ fn open_sink(
     Some(sink)
 }
 
+/// Append every readable file to `sink` and return how many were queued.
+fn append_tracks(sink: &Sink, paths: &[PathBuf]) -> usize {
+    let mut appended = 0;
+    for path in paths {
+        let Ok(file) = File::open(path) else {
+            continue;
+        };
+        match Decoder::new(BufReader::new(file)) {
+            Ok(source) => {
+                sink.append(source);
+                appended += 1;
+            }
+            Err(err) => {
+                eprintln!("audio decode {}: {err}", path.display());
+            }
+        }
+    }
+    appended
+}
+
 fn sender() -> &'static Mutex<Sender<Command>> {
     TX.get_or_init(|| {
         let (tx, rx) = mpsc::channel::<Command>();
@@ -181,42 +291,141 @@ fn sender() -> &'static Mutex<Sender<Command>> {
             let mut sink: Option<Sink> = None;
             let mut last_position = Duration::ZERO;
             let mut last_progress = Instant::now();
+            // Playlist of the current sink and the index of the track that is
+            // playing.  rodio reports the position inside the current source,
+            // so a jump back to zero means the next track started.  This is
+            // what lets the worker remember exactly where a reading was
+            // interrupted by the adhan.
+            let mut playlist: Vec<PathBuf> = Vec::new();
+            let mut track_index: usize = 0;
             loop {
                 match rx.recv_timeout(Duration::from_millis(250)) {
-                    Ok(Command::Play(paths, volume, is_athan)) => {
+                    Ok(Command::Play(paths, volume, kind)) => {
+                        // The adhan takes priority, but the reading continues
+                        // after the prayer.  Remember the exact position
+                        // before the sink is replaced.
+                        if kind == Kind::Athan && SUNNAH.load(Ordering::Relaxed) {
+                            let (index, offset) = match sink.as_ref() {
+                                Some(current) => {
+                                    let position = current.get_pos();
+                                    // The track may have changed since the last
+                                    // poll; treat a jump back to zero as the
+                                    // next file so a boundary does not replay
+                                    // the previous surah.
+                                    let index = if position < last_position {
+                                        (track_index + 1).min(playlist.len().saturating_sub(1))
+                                    } else {
+                                        track_index
+                                    };
+                                    (index, position)
+                                }
+                                None => (track_index, last_position),
+                            };
+                            remember_paused(&playlist, index, offset);
+                        }
                         last_position = Duration::ZERO;
                         last_progress = Instant::now();
                         if let Some(current) = sink.take() {
                             current.stop();
                         }
+                        SUNNAH.store(false, Ordering::Relaxed);
                         let Some(new_sink) = open_sink(&mut _stream, &mut handle, volume) else {
                             PLAYING.store(false, Ordering::Relaxed);
                             ATHAN.store(false, Ordering::Relaxed);
                             continue;
                         };
-                        let mut appended = false;
-                        for path in paths {
-                            let Ok(file) = File::open(&path) else {
-                                continue;
-                            };
-                            match Decoder::new(BufReader::new(file)) {
-                                Ok(source) => {
-                                    new_sink.append(source);
-                                    appended = true;
-                                }
-                                Err(err) => {
-                                    eprintln!("audio decode {}: {err}", path.display());
-                                }
-                            }
-                        }
-                        if appended {
+                        let appended = append_tracks(&new_sink, &paths);
+                        if appended > 0 {
                             sink = Some(new_sink);
+                            playlist = paths;
+                            track_index = 0;
                             PLAYING.store(true, Ordering::Relaxed);
-                            ATHAN.store(is_athan, Ordering::Relaxed);
+                            ATHAN.store(kind == Kind::Athan, Ordering::Relaxed);
+                            SUNNAH.store(kind == Kind::Sunnah, Ordering::Relaxed);
                         } else {
                             new_sink.stop();
                             PLAYING.store(false, Ordering::Relaxed);
                             ATHAN.store(false, Ordering::Relaxed);
+                        }
+                    }
+                    Ok(Command::Append(paths)) => {
+                        if SUNNAH.load(Ordering::Relaxed) {
+                            if let Some(current) = sink.as_ref() {
+                                let appended = append_tracks(current, &paths);
+                                if appended > 0 {
+                                    // Keep the saved playlist in step so a
+                                    // later interruption resumes the whole
+                                    // queue.
+                                    playlist.extend(paths);
+                                    last_progress = Instant::now();
+                                }
+                            }
+                        } else if let Ok(mut slot) = paused_sunnah().lock() {
+                            // The reading is waiting for the prayer to end:
+                            // append to the queue that will be resumed.
+                            if let Some(paused) = slot.as_mut() {
+                                paused.paths.extend(paths);
+                            }
+                        }
+                    }
+                    Ok(Command::Resume) => {
+                        let Some(snapshot) =
+                            paused_sunnah().lock().ok().and_then(|mut slot| slot.take())
+                        else {
+                            continue;
+                        };
+                        last_position = Duration::ZERO;
+                        last_progress = Instant::now();
+                        if let Some(current) = sink.take() {
+                            current.stop();
+                        }
+                        SUNNAH.store(false, Ordering::Relaxed);
+                        PLAYING.store(false, Ordering::Relaxed);
+                        ATHAN.store(false, Ordering::Relaxed);
+                        let volume = VOLUME.load(Ordering::Relaxed) as f32 / 100.0;
+                        let Some(new_sink) = open_sink(&mut _stream, &mut handle, volume) else {
+                            continue;
+                        };
+                        let mut first = true;
+                        let mut resumed = false;
+                        let mut new_index = snapshot.index;
+                        for (index, path) in snapshot.paths.iter().enumerate().skip(snapshot.index)
+                        {
+                            let Ok(file) = File::open(path) else {
+                                continue;
+                            };
+                            let Ok(source) = Decoder::new(BufReader::new(file)) else {
+                                continue;
+                            };
+                            if first {
+                                first = false;
+                                // The interruption may have happened between
+                                // two tracks; skip a source that is already
+                                // over instead of resuming it.
+                                if source
+                                    .total_duration()
+                                    .map(|duration| snapshot.offset >= duration)
+                                    .unwrap_or(false)
+                                {
+                                    continue;
+                                }
+                                new_sink.append(source.skip_duration(snapshot.offset));
+                            } else {
+                                new_sink.append(source);
+                            }
+                            if !resumed {
+                                new_index = index;
+                                resumed = true;
+                            }
+                        }
+                        if resumed {
+                            sink = Some(new_sink);
+                            playlist = snapshot.paths;
+                            track_index = new_index;
+                            PLAYING.store(true, Ordering::Relaxed);
+                            SUNNAH.store(true, Ordering::Relaxed);
+                        } else {
+                            new_sink.stop();
                         }
                     }
                     Ok(Command::Ping(volume)) => {
@@ -225,6 +434,7 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                         if let Some(current) = sink.take() {
                             current.stop();
                         }
+                        SUNNAH.store(false, Ordering::Relaxed);
                         let Some(new_sink) = open_sink(&mut _stream, &mut handle, volume) else {
                             PLAYING.store(false, Ordering::Relaxed);
                             continue;
@@ -248,6 +458,7 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                         sink = Some(new_sink);
                         PLAYING.store(true, Ordering::Relaxed);
                         ATHAN.store(false, Ordering::Relaxed);
+                        SUNNAH.store(false, Ordering::Relaxed);
                     }
                     Ok(Command::Stop) => {
                         if let Some(current) = sink.take() {
@@ -255,6 +466,10 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                         }
                         PLAYING.store(false, Ordering::Relaxed);
                         ATHAN.store(false, Ordering::Relaxed);
+                        SUNNAH.store(false, Ordering::Relaxed);
+                        clear_paused();
+                        playlist.clear();
+                        track_index = 0;
                         // cpal keeps an idle ALSA stream polling its file
                         // descriptor.  Release the device together with the
                         // sink so a device that disappears while nothing is
@@ -275,6 +490,11 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                             Some(current) if current.empty() => finished = true,
                             Some(current) => {
                                 let position = current.get_pos();
+                                if position < last_position && track_index + 1 < playlist.len() {
+                                    // The source restarted: rodio is now
+                                    // playing the next file in the queue.
+                                    track_index += 1;
+                                }
                                 if position != last_position {
                                     last_position = position;
                                     last_progress = Instant::now();
@@ -298,9 +518,15 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                             _stream = None;
                             PLAYING.store(false, Ordering::Relaxed);
                             ATHAN.store(false, Ordering::Relaxed);
+                            SUNNAH.store(false, Ordering::Relaxed);
+                            playlist.clear();
+                            track_index = 0;
                         } else if finished {
                             PLAYING.store(false, Ordering::Relaxed);
                             ATHAN.store(false, Ordering::Relaxed);
+                            SUNNAH.store(false, Ordering::Relaxed);
+                            playlist.clear();
+                            track_index = 0;
                             sink = None;
                             // Close the device when playback ends.  cpal's
                             // ALSA worker keeps polling even with an empty
@@ -329,20 +555,27 @@ fn volume_factor(volume: f32) -> f32 {
     }
 }
 
-fn play_paths(paths: Vec<PathBuf>, volume: f32, is_athan: bool) -> bool {
+fn play_paths(paths: Vec<PathBuf>, volume: f32, kind: Kind) -> bool {
     if paths.is_empty() {
         return false;
     }
+    let is_athan = kind == Kind::Athan;
     match sender().lock() {
         Ok(tx) => {
             let sent = tx
-                .send(Command::Play(paths, volume_factor(volume), is_athan))
+                .send(Command::Play(paths, volume_factor(volume), kind))
                 .is_ok();
             // Mark the request immediately: the worker may not have opened
             // the device yet when the frontend asks whether the adhan is
             // still running.
             if sent {
                 ATHAN.store(is_athan, Ordering::Relaxed);
+                SUNNAH.store(kind == Kind::Sunnah, Ordering::Relaxed);
+                if kind == Kind::Sunnah {
+                    // A fresh reading supersedes anything that was waiting to
+                    // resume.
+                    clear_paused();
+                }
             }
             sent
         }
@@ -355,7 +588,7 @@ pub fn play_path(path: &Path, volume: f32) -> bool {
     if !path.is_file() {
         return false;
     }
-    play_paths(vec![path.to_path_buf()], volume, false)
+    play_paths(vec![path.to_path_buf()], volume, Kind::Other)
 }
 
 pub fn play(name: &str, volume: f32) -> bool {
@@ -367,7 +600,59 @@ pub fn play(name: &str, volume: f32) -> bool {
 
 /// Play an adhan playlist and keep `is_athan_active()` true until it ends.
 pub fn play_athan_paths_sequence(paths: &[PathBuf], volume: f32) -> bool {
-    play_paths(paths.to_vec(), volume, true)
+    play_paths(paths.to_vec(), volume, Kind::Athan)
+}
+
+/// Start an automatic sunnah reading.  The master volume applies because the
+/// reading is background audio, not an alarm.
+pub fn play_sunnah_paths(paths: &[PathBuf]) -> bool {
+    play_paths(paths.to_vec(), 0.0, Kind::Sunnah)
+}
+
+/// Queue more tracks behind the reading that is playing or waiting for the
+/// prayer to end.  Returns false when there is nothing to append to; the
+/// caller then starts a fresh playlist.
+pub fn append_sunnah_paths(paths: &[PathBuf]) -> bool {
+    if paths.is_empty() {
+        return false;
+    }
+    if let Ok(mut slot) = paused_sunnah().lock() {
+        if let Some(paused) = slot.as_mut() {
+            paused.paths.extend(paths.iter().cloned());
+            return true;
+        }
+    }
+    if !SUNNAH.load(Ordering::Relaxed) {
+        return false;
+    }
+    match sender().lock() {
+        Ok(tx) => tx.send(Command::Append(paths.to_vec())).is_ok(),
+        Err(_) => false,
+    }
+}
+
+/// Continue a reading that an adhan interrupted.
+pub fn resume_sunnah() -> bool {
+    if !has_paused_sunnah() {
+        return false;
+    }
+    match sender().lock() {
+        Ok(tx) => tx.send(Command::Resume).is_ok(),
+        Err(_) => false,
+    }
+}
+
+/// Forget the interrupted reading (feature disabled, user pressed stop, the
+/// resume window expired).
+pub fn discard_sunnah_resume() {
+    clear_paused();
+}
+
+pub fn has_paused_sunnah() -> bool {
+    paused_sunnah()
+        .lock()
+        .map(|slot| slot.is_some())
+        .unwrap_or(false)
 }
 
 /// Short attention beep for a repeated journal reminder.
@@ -435,6 +720,11 @@ pub fn is_playing() -> bool {
 /// True while the adhan queued by the core is playing (or about to start).
 pub fn is_athan_active() -> bool {
     ATHAN.load(Ordering::Relaxed)
+}
+
+/// True while an automatic sunnah reading is playing.
+pub fn is_sunnah_active() -> bool {
+    SUNNAH.load(Ordering::Relaxed)
 }
 
 pub fn available_sounds() -> Vec<String> {

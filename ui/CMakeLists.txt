@@ -176,6 +176,9 @@ foreach(wave IN ITEMS ADHAN BISMILLAH ALIHLAS)
         DESTINATION "${CMAKE_INSTALL_DATADIR}/namaz/wave")
 endforeach()
 
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../assets/audio/sunnah/"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/namaz/wave/sunnah")
+
 install(FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/../assets/audio/audio.LICENSE"
     "${CMAKE_CURRENT_SOURCE_DIR}/../assets/cities.LICENSE"
