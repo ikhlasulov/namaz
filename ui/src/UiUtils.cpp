@@ -1,8 +1,10 @@
 #include "UiUtils.h"
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDate>
+#include <QDialogButtonBox>
 #include <QFontInfo>
 #include <QFontMetrics>
 #include <QFormLayout>
@@ -10,6 +12,8 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QLocale>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QStyle>
 #include <QTableWidget>
 #include <QTime>
@@ -35,6 +39,39 @@ QIcon appIcon() {
         return icon;
     }
     return QApplication::style()->standardIcon(QStyle::SP_ComputerIcon);
+}
+
+void localizeStandardButtons(QDialogButtonBox *buttons) {
+    if (!buttons) {
+        return;
+    }
+    if (QPushButton *button = buttons->button(QDialogButtonBox::Ok)) {
+        button->setText(QCoreApplication::translate("UiUtils", "OK"));
+    }
+    if (QPushButton *button = buttons->button(QDialogButtonBox::Cancel)) {
+        button->setText(QCoreApplication::translate("UiUtils", "Cancel"));
+    }
+    if (QPushButton *button = buttons->button(QDialogButtonBox::Apply)) {
+        button->setText(QCoreApplication::translate("UiUtils", "Apply"));
+    }
+}
+
+void localizeMessageBox(QMessageBox *box) {
+    if (!box) {
+        return;
+    }
+    if (QAbstractButton *button = box->button(QMessageBox::Ok)) {
+        button->setText(QCoreApplication::translate("UiUtils", "OK"));
+    }
+    if (QAbstractButton *button = box->button(QMessageBox::Yes)) {
+        button->setText(QCoreApplication::translate("UiUtils", "Yes"));
+    }
+    if (QAbstractButton *button = box->button(QMessageBox::No)) {
+        button->setText(QCoreApplication::translate("UiUtils", "No"));
+    }
+    if (QAbstractButton *button = box->button(QMessageBox::Cancel)) {
+        button->setText(QCoreApplication::translate("UiUtils", "Cancel"));
+    }
 }
 
 QIcon themeIcon(const QString &name, const QString &fallback) {

@@ -512,6 +512,7 @@ PrayerSettingsDialog::PrayerSettingsDialog(void *core, QWidget *parent)
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::Apply,
         this);
     buttons->setObjectName(QStringLiteral("DialogButtons"));
+    Ui::localizeStandardButtons(buttons);
     m_applyButton = buttons->button(QDialogButtonBox::Apply);
     if (m_applyButton) {
         m_applyButton->setEnabled(false);
@@ -826,13 +827,15 @@ bool PrayerSettingsDialog::validate() {
             const double offset =
                 zone.standardTimeOffset(QDateTime::currentDateTime()) / 3600.0;
             if (qAbs(offset - m_timezone->value()) > 0.01) {
-                const auto answer = QMessageBox::question(
-                    this, tr("Time Zone"),
+                QMessageBox box(
+                    QMessageBox::Question, tr("Time Zone"),
                     tr("The numeric UTC offset (%1) does not match the selected "
                        "time zone (%2).\n\nSave anyway?")
                         .arg(m_timezone->value())
-                        .arg(offset));
-                if (answer != QMessageBox::Yes) {
+                        .arg(offset),
+                    QMessageBox::Yes | QMessageBox::No, this);
+                Ui::localizeMessageBox(&box);
+                if (box.exec() != QMessageBox::Yes) {
                     return false;
                 }
             }
@@ -1702,6 +1705,7 @@ PreferencesDialog::PreferencesDialog(void *core, QWidget *parent)
         QDialogButtonBox::Ok | QDialogButtonBox::Cancel | QDialogButtonBox::Apply,
         this);
     buttons->setObjectName(QStringLiteral("DialogButtons"));
+    Ui::localizeStandardButtons(buttons);
     m_applyButton = buttons->button(QDialogButtonBox::Apply);
     if (m_applyButton) {
         m_applyButton->setEnabled(false);
@@ -2406,11 +2410,13 @@ void PreferencesDialog::resetTrackerData() {
     if (!m_tracker) {
         return;
     }
-    const QMessageBox::StandardButton answer = QMessageBox::question(
-        this, tr("Journal"),
+    QMessageBox box(
+        QMessageBox::Question, tr("Journal"),
         tr("Delete all journal records and reset the qada counters?"),
-        QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
-    if (answer != QMessageBox::Yes) {
+        QMessageBox::Yes | QMessageBox::Cancel, this);
+    box.setDefaultButton(QMessageBox::Cancel);
+    Ui::localizeMessageBox(&box);
+    if (box.exec() != QMessageBox::Yes) {
         return;
     }
     m_tracker->reset();

@@ -4,6 +4,18 @@ All notable changes to Namaz are documented here.  The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.3] - 2026-12-04
+
+### Fixed
+
+- The OK, Apply and Cancel buttons in the settings and journal dialogs, and
+  Yes/No in confirmation messages, now follow the interface language in every
+  package.  1.2.2 searched Qt's translation catalogues in the Flatpak runtime,
+  but the KDE platform theme does not necessarily use them: the buttons
+  stayed English while the rest of the window was Russian.  The dialogs now
+  set those labels explicitly from the Namaz translation, which works with
+  any platform theme.
+
 ## [1.2.2] - 2026-12-04
 
 ### Fixed

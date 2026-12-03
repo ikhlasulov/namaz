@@ -8,8 +8,10 @@
 #include "UpdateChecker.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -20,6 +22,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QKeySequence>
 #include <QSettings>
@@ -31,6 +34,7 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTranslator>
 
 namespace {
 
@@ -104,6 +108,7 @@ private slots:
     void preferencesCancelDoesNotApplyVolume();
     void preferencesShuruqIsDisabled();
     void preferencesSunnahSchedule();
+    void standardButtonsFollowUiLanguage();
     void applyButtonTracksChanges();
     void timeFormatFollowsPreference();
     void viewActionsStayExclusive();
@@ -596,6 +601,36 @@ void DialogTest::preferencesSunnahSchedule() {
     QCOMPARE(fajrItem.value(QStringLiteral("anchor")).toString(),
              QStringLiteral("fajr"));
     QCOMPARE(fajrItem.value(QStringLiteral("tracks")).toArray().size(), 3);
+}
+
+void DialogTest::standardButtonsFollowUiLanguage() {
+    QTranslator translator;
+    QVERIFY(translator.load(QStringLiteral("namaz_ru"),
+                            QCoreApplication::applicationDirPath()));
+    struct Guard {
+        QTranslator *translator;
+        ~Guard() { QApplication::removeTranslator(translator); }
+    } guard{&translator};
+    QApplication::installTranslator(&translator);
+
+    Core core;
+    PreferencesDialog dialog(core.handle());
+    auto *buttons =
+        dialog.findChild<QDialogButtonBox *>(QStringLiteral("DialogButtons"));
+    QVERIFY(buttons);
+    QCOMPARE(buttons->button(QDialogButtonBox::Ok)->text(), QStringLiteral("OK"));
+    QCOMPARE(buttons->button(QDialogButtonBox::Cancel)->text(),
+             QStringLiteral("Отмена"));
+    QCOMPARE(buttons->button(QDialogButtonBox::Apply)->text(),
+             QStringLiteral("Применить"));
+
+    QMessageBox box(QMessageBox::Question, QStringLiteral("Namaz"),
+                    QStringLiteral("Test"),
+                    QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
+    Ui::localizeMessageBox(&box);
+    QCOMPARE(box.button(QMessageBox::Yes)->text(), QStringLiteral("Да"));
+    QCOMPARE(box.button(QMessageBox::No)->text(), QStringLiteral("Нет"));
+    QCOMPARE(box.button(QMessageBox::Cancel)->text(), QStringLiteral("Отмена"));
 }
 
 void DialogTest::applyButtonTracksChanges() {

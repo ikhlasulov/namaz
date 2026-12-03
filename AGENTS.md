@@ -138,7 +138,11 @@ release is broken, publish the next patch version.
   catalogue, searching the compiled-in path, `/usr/translations` (the Flatpak
   runtime), `/usr/share/qt6/translations` and the AppImage layout.  Qt's
   `QLibraryInfo::TranslationsPath` does not exist inside the Flatpak sandbox,
-  so looking only there leaves OK/Apply/Cancel in the system language.
+  so looking only there leaves OK/Apply/Cancel in the system language.  The
+  dialogs additionally call `Ui::localizeStandardButtons()` (and
+  `Ui::localizeMessageBox()` for Yes/No/Cancel/OK) to set those texts
+  explicitly: the Flatpak platform theme does not necessarily use Qt's
+  catalogues even when they are loaded.
 - **Journal reminders never get lost.** The tracker reports the prayer that is
   currently due through `PrayerTracker::activeReminder()`; the UI decides how
   often to repeat it with `ReminderRepeat` (`repeat_minutes`, default 5, and

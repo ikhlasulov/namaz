@@ -11,8 +11,19 @@ class QGridLayout;
 class QLabel;
 class QTableWidget;
 class QWidget;
+class QDialogButtonBox;
+class QMessageBox;
 
 namespace Ui {
+
+// Give OK/Apply/Cancel the interface language explicitly.  The platform theme
+// inside Flatpak does not necessarily use Qt's own translation catalogues, so
+// the standard buttons can stay in the system language even when the rest of
+// the window is translated.
+void localizeStandardButtons(QDialogButtonBox *buttons);
+
+// The same for the standard buttons of a QMessageBox (Yes, No, Cancel, OK).
+void localizeMessageBox(QMessageBox *box);
 
 // Resolve a Breeze icon by name, falling back to the application style.
 QIcon themeIcon(const QString &name, const QString &fallback = QString());
