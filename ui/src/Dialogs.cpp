@@ -1135,6 +1135,39 @@ PreferencesDialog::PreferencesDialog(void *core, QWidget *parent)
     sunnahResumeLayout->addStretch(1);
     sunnahEnableLayout->addWidget(sunnahResumeRow);
 
+    m_sunnahContinue = new QCheckBox(
+        tr("Continue an interrupted reading after a restart"), sunnahEnableBox);
+    m_sunnahContinue->setObjectName(QStringLiteral("SunnahContinueCheck"));
+    m_sunnahContinue->setToolTip(
+        tr("Namaz remembers the track and position while a reading plays. "
+           "After a shutdown or reboot it continues from the same place "
+           "instead of starting the surah again."));
+    sunnahEnableLayout->addWidget(m_sunnahContinue);
+
+    auto *sunnahContinueRow = new QWidget(sunnahEnableBox);
+    auto *sunnahContinueLayout = new QHBoxLayout(sunnahContinueRow);
+    sunnahContinueLayout->setContentsMargins(0, 0, 0, 0);
+    sunnahContinueLayout->setSpacing(Ui::controlSpacing());
+    sunnahContinueLayout->addWidget(
+        new QLabel(tr("Resume at most"), sunnahContinueRow));
+    m_sunnahContinueMinutes = new QSpinBox(sunnahContinueRow);
+    m_sunnahContinueMinutes->setObjectName(
+        QStringLiteral("SunnahContinueMinutesSpin"));
+    m_sunnahContinueMinutes->setRange(1, 1440);
+    m_sunnahContinueMinutes->setSuffix(tr(" min"));
+    m_sunnahContinueMinutes->setToolTip(
+        tr("How long after the last playback moment the reading may still "
+           "continue. A longer break leaves the surah unfinished."));
+    Ui::setFieldWidth(m_sunnahContinueMinutes, 112);
+    sunnahContinueLayout->addWidget(m_sunnahContinueMinutes);
+    sunnahContinueLayout->addWidget(
+        new QLabel(tr("after stopping"), sunnahContinueRow));
+    sunnahContinueLayout->addStretch(1);
+    sunnahEnableLayout->addWidget(sunnahContinueRow);
+    connect(m_sunnahContinue, &QCheckBox::toggled, this, [this](bool on) {
+        m_sunnahContinueMinutes->setEnabled(on);
+    });
+
     auto *sunnahHint = descriptionLabel(sunnahEnableBox);
     sunnahHint->setText(
         tr("Times follow the prayer anchors, not fixed clock times, so the "
@@ -2249,6 +2282,11 @@ void PreferencesDialog::populate(const QJsonObject &config) {
         config.value(QStringLiteral("sunnah_enabled")).toBool(true));
     m_sunnahResume->setValue(
         config.value(QStringLiteral("sunnah_resume_minutes")).toInt(10));
+    m_sunnahContinue->setChecked(
+        config.value(QStringLiteral("sunnah_continue_after_restart")).toBool(true));
+    m_sunnahContinueMinutes->setValue(
+        config.value(QStringLiteral("sunnah_continue_minutes")).toInt(60));
+    m_sunnahContinueMinutes->setEnabled(m_sunnahContinue->isChecked());
     const QJsonArray sunnahItems =
         config.value(QStringLiteral("sunnah_items")).toArray();
     for (const QJsonValue &value : sunnahItems) {
@@ -2474,6 +2512,10 @@ bool PreferencesDialog::apply() {
     }
     config.insert(QStringLiteral("sunnah_enabled"), m_sunnahEnabled->isChecked());
     config.insert(QStringLiteral("sunnah_resume_minutes"), m_sunnahResume->value());
+    config.insert(QStringLiteral("sunnah_continue_after_restart"),
+                  m_sunnahContinue->isChecked());
+    config.insert(QStringLiteral("sunnah_continue_minutes"),
+                  m_sunnahContinueMinutes->value());
     config.insert(QStringLiteral("sunnah_items"), sunnahItems);
 
     // Tracker settings live in tracker.json; keep saving config.toml even when

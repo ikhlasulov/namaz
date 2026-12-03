@@ -1490,8 +1490,8 @@ Save anyway?</source>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="904"/>
-        <location filename="../src/Dialogs.cpp" line="1210"/>
-        <location filename="../src/Dialogs.cpp" line="1930"/>
+        <location filename="../src/Dialogs.cpp" line="1243"/>
+        <location filename="../src/Dialogs.cpp" line="1963"/>
         <source>Fajr</source>
         <translation>Фаджр</translation>
     </message>
@@ -1502,29 +1502,29 @@ Save anyway?</source>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="904"/>
-        <location filename="../src/Dialogs.cpp" line="1210"/>
-        <location filename="../src/Dialogs.cpp" line="1922"/>
+        <location filename="../src/Dialogs.cpp" line="1243"/>
+        <location filename="../src/Dialogs.cpp" line="1955"/>
         <source>Dhuhr</source>
         <translation>Зухр</translation>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="905"/>
-        <location filename="../src/Dialogs.cpp" line="1210"/>
-        <location filename="../src/Dialogs.cpp" line="1924"/>
+        <location filename="../src/Dialogs.cpp" line="1243"/>
+        <location filename="../src/Dialogs.cpp" line="1957"/>
         <source>Asr</source>
         <translation>Аср</translation>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="905"/>
-        <location filename="../src/Dialogs.cpp" line="1210"/>
-        <location filename="../src/Dialogs.cpp" line="1926"/>
+        <location filename="../src/Dialogs.cpp" line="1243"/>
+        <location filename="../src/Dialogs.cpp" line="1959"/>
         <source>Maghrib</source>
         <translation>Магриб</translation>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="905"/>
-        <location filename="../src/Dialogs.cpp" line="1210"/>
-        <location filename="../src/Dialogs.cpp" line="1928"/>
+        <location filename="../src/Dialogs.cpp" line="1243"/>
+        <location filename="../src/Dialogs.cpp" line="1961"/>
         <source>Ishaa</source>
         <translation>Иша</translation>
     </message>
@@ -1613,14 +1613,14 @@ Save anyway?</source>
     <message>
         <location filename="../src/Dialogs.cpp" line="1025"/>
         <location filename="../src/Dialogs.cpp" line="1069"/>
-        <location filename="../src/Dialogs.cpp" line="1512"/>
+        <location filename="../src/Dialogs.cpp" line="1545"/>
         <source>Path to a WAV file</source>
         <translation>Путь к WAV-файлу</translation>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="1027"/>
         <location filename="../src/Dialogs.cpp" line="1071"/>
-        <location filename="../src/Dialogs.cpp" line="1514"/>
+        <location filename="../src/Dialogs.cpp" line="1547"/>
         <source>Folder with WAV files</source>
         <translation>Папка с WAV-файлами</translation>
     </message>
@@ -1636,37 +1636,37 @@ Save anyway?</source>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="1052"/>
-        <location filename="../src/Dialogs.cpp" line="1504"/>
+        <location filename="../src/Dialogs.cpp" line="1537"/>
         <source>No audio</source>
         <translation>Без звука</translation>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="1053"/>
-        <location filename="../src/Dialogs.cpp" line="1505"/>
+        <location filename="../src/Dialogs.cpp" line="1538"/>
         <source>Bismi Allah</source>
         <translation>Бисмиллах</translation>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="1054"/>
-        <location filename="../src/Dialogs.cpp" line="1506"/>
+        <location filename="../src/Dialogs.cpp" line="1539"/>
         <source>Quran</source>
         <translation>Коран</translation>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="1055"/>
-        <location filename="../src/Dialogs.cpp" line="1515"/>
+        <location filename="../src/Dialogs.cpp" line="1548"/>
         <source>Custom file</source>
         <translation>Свой файл</translation>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="1056"/>
-        <location filename="../src/Dialogs.cpp" line="1516"/>
+        <location filename="../src/Dialogs.cpp" line="1549"/>
         <source>Custom folder</source>
         <translation>Своя папка</translation>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="1058"/>
-        <location filename="../src/Dialogs.cpp" line="1510"/>
+        <location filename="../src/Dialogs.cpp" line="1543"/>
         <source>Sound</source>
         <translation>Звук</translation>
     </message>
@@ -1722,7 +1722,8 @@ Save anyway?</source>
     </message>
     <message>
         <location filename="../src/Dialogs.cpp" line="1129"/>
-        <location filename="../src/Dialogs.cpp" line="2012"/>
+        <location filename="../src/Dialogs.cpp" line="1157"/>
+        <location filename="../src/Dialogs.cpp" line="2045"/>
         <source> min</source>
         <translation> мин</translation>
     </message>
@@ -1732,135 +1733,160 @@ Save anyway?</source>
         <translation>Чтение ждёт азан и коллективную молитву; через указанное число минут после икамы оно продолжается с того же места.</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1146"/>
+        <location filename="../src/Dialogs.cpp" line="1139"/>
+        <source>Continue an interrupted reading after a restart</source>
+        <translation>Дослушивать прерванное чтение после перезапуска</translation>
+    </message>
+    <message>
+        <location filename="../src/Dialogs.cpp" line="1142"/>
+        <source>Namaz remembers the track and position while a reading plays. After a shutdown or reboot it continues from the same place instead of starting the surah again.</source>
+        <translation>Namaz запоминает трек и позицию во время чтения. После выключения или перезагрузки оно продолжается с того же места, а не начинает суру заново.</translation>
+    </message>
+    <message>
+        <location filename="../src/Dialogs.cpp" line="1152"/>
+        <source>Resume at most</source>
+        <translation>Продолжать не дольше</translation>
+    </message>
+    <message>
+        <location filename="../src/Dialogs.cpp" line="1159"/>
+        <source>How long after the last playback moment the reading may still continue. A longer break leaves the surah unfinished.</source>
+        <translation>Сколько времени после последнего момента воспроизведения ещё можно продолжить чтение. При более долгом перерыве сура останется недочитанной.</translation>
+    </message>
+    <message>
+        <location filename="../src/Dialogs.cpp" line="1164"/>
+        <source>after stopping</source>
+        <translation>после остановки</translation>
+    </message>
+    <message>
+        <location filename="../src/Dialogs.cpp" line="1179"/>
         <source>Schedule</source>
         <translation>Расписание</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1150"/>
+        <location filename="../src/Dialogs.cpp" line="1183"/>
         <source>Reading</source>
         <translation>Чтение</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1150"/>
+        <location filename="../src/Dialogs.cpp" line="1183"/>
         <source>Offset</source>
         <translation>Смещение</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1150"/>
+        <location filename="../src/Dialogs.cpp" line="1183"/>
         <source>Today</source>
         <translation>Сегодня</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1150"/>
+        <location filename="../src/Dialogs.cpp" line="1183"/>
         <source>Files</source>
         <translation>Файлы</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1179"/>
-        <location filename="../src/Dialogs.cpp" line="1183"/>
-        <location filename="../src/Dialogs.cpp" line="1332"/>
-        <location filename="../src/Dialogs.cpp" line="2372"/>
+        <location filename="../src/Dialogs.cpp" line="1212"/>
+        <location filename="../src/Dialogs.cpp" line="1216"/>
+        <location filename="../src/Dialogs.cpp" line="1365"/>
+        <location filename="../src/Dialogs.cpp" line="2410"/>
         <source>Journal</source>
         <translation>Журнал</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1189"/>
+        <location filename="../src/Dialogs.cpp" line="1222"/>
         <source>Track prayers in the journal (today, history and qada)</source>
         <translation>Отслеживать намазы в журнале (сегодня, история и када)</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1194"/>
+        <location filename="../src/Dialogs.cpp" line="1227"/>
         <source>Track Witr in the journal (last third of the night)</source>
         <translation>Отслеживать Витр в журнале (последняя треть ночи)</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1198"/>
+        <location filename="../src/Dialogs.cpp" line="1231"/>
         <source>Without Witr the journal lists only the five obligatory prayers</source>
         <translation>Без Витра журнал показывает только пять обязательных намазов</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1201"/>
+        <location filename="../src/Dialogs.cpp" line="1234"/>
         <source>Show Confirm and Skip buttons in notifications</source>
         <translation>Показывать кнопки «Подтвердить» и «Пропустить» в уведомлениях</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1206"/>
+        <location filename="../src/Dialogs.cpp" line="1239"/>
         <source>Reminders per prayer</source>
         <translation>Напоминания по намазам</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1211"/>
+        <location filename="../src/Dialogs.cpp" line="1244"/>
         <source>Witr</source>
         <translation>Витр</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1212"/>
+        <location filename="../src/Dialogs.cpp" line="1245"/>
         <source>Notify when the prayer time begins</source>
         <translation>Уведомлять в начале времени намаза</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1214"/>
+        <location filename="../src/Dialogs.cpp" line="1247"/>
         <source>Confirm automatically at the end of the prayer window</source>
         <translation>Подтверждать автоматически в конце окна намаза</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1229"/>
+        <location filename="../src/Dialogs.cpp" line="1262"/>
         <source>Journal notification for %1</source>
         <translation>Уведомление журнала для %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1235"/>
+        <location filename="../src/Dialogs.cpp" line="1268"/>
         <source>Journal auto-confirm for %1</source>
         <translation>Автоподтверждение журнала для %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1247"/>
+        <location filename="../src/Dialogs.cpp" line="1280"/>
         <source>History and qada</source>
         <translation>История и када</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1252"/>
+        <location filename="../src/Dialogs.cpp" line="1285"/>
         <source> debt(s)</source>
         <translation> долг(ов)</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1254"/>
+        <location filename="../src/Dialogs.cpp" line="1287"/>
         <source>Remind about the qada debt when it reaches this value; 0 disables the reminder</source>
         <translation>Напоминать о долге кады, когда он достигнет этого значения; 0 — отключить напоминание</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1256"/>
+        <location filename="../src/Dialogs.cpp" line="1289"/>
         <source>Qada reminder threshold</source>
         <translation>Порог напоминания о кады</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1262"/>
+        <location filename="../src/Dialogs.cpp" line="1295"/>
         <source>Keep history for</source>
         <translation>Хранить историю</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1273"/>
+        <location filename="../src/Dialogs.cpp" line="1306"/>
         <source>Repeat the reminder every</source>
         <translation>Повторять напоминание каждые</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1269"/>
+        <location filename="../src/Dialogs.cpp" line="1302"/>
         <source> minute(s)</source>
         <translation> мин(ут)</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1271"/>
+        <location filename="../src/Dialogs.cpp" line="1304"/>
         <source>Repeat the reminder while the prayer is due; 0 shows it only once</source>
         <translation>Повторять напоминание, пока намаз ещё не отмечен; 0 — показать только один раз</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1281"/>
+        <location filename="../src/Dialogs.cpp" line="1314"/>
         <source>Repeat at most</source>
         <translation>Повторять не более</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1277"/>
+        <location filename="../src/Dialogs.cpp" line="1310"/>
         <source> time(s)</source>
         <translation> раз(а)</translation>
     </message>
@@ -1870,231 +1896,231 @@ Save anyway?</source>
         <translation>Записи входят в комплект Namaz, их нельзя заменить. Чтение не перекрывает азан: оно прерывается и продолжается после молитвы.</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1140"/>
+        <location filename="../src/Dialogs.cpp" line="1173"/>
         <source>Times follow the prayer anchors, not fixed clock times, so the schedule stays correct through the seasons. A reading missed by more than five minutes is not replayed later.</source>
         <translation>Время привязано к молитвам, а не к фиксированным часам, поэтому расписание остаётся верным в любой сезон. Пропущенное более чем на пять минут чтение не повторяется.</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1279"/>
+        <location filename="../src/Dialogs.cpp" line="1312"/>
         <source>How many times the reminder may be repeated per prayer window</source>
         <translation>Сколько раз напоминание может повториться за время намаза</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1285"/>
+        <location filename="../src/Dialogs.cpp" line="1318"/>
         <source>Starting qada debt</source>
         <translation>Начальный долг кады</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1300"/>
+        <location filename="../src/Dialogs.cpp" line="1333"/>
         <source>Data</source>
         <translation>Данные</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1305"/>
+        <location filename="../src/Dialogs.cpp" line="1338"/>
         <source>Export CSV…</source>
         <translation>Экспорт CSV…</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1307"/>
+        <location filename="../src/Dialogs.cpp" line="1340"/>
         <source>Reset journal data…</source>
         <translation>Сбросить данные журнала…</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1314"/>
+        <location filename="../src/Dialogs.cpp" line="1347"/>
         <source>The journal works while Namaz is running (window or tray).</source>
         <translation>Журнал работает, пока Namaz запущен (окно или трей).</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1324"/>
+        <location filename="../src/Dialogs.cpp" line="1357"/>
         <source>Export CSV</source>
         <translation>Экспорт CSV</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1327"/>
+        <location filename="../src/Dialogs.cpp" line="1360"/>
         <source>CSV files (*.csv);;All files (*)</source>
         <translation>Файлы CSV (*.csv);;Все файлы (*)</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1333"/>
+        <location filename="../src/Dialogs.cpp" line="1366"/>
         <source>Could not write %1</source>
         <translation>Не удалось записать %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1359"/>
-        <location filename="../src/Dialogs.cpp" line="1375"/>
+        <location filename="../src/Dialogs.cpp" line="1392"/>
+        <location filename="../src/Dialogs.cpp" line="1408"/>
         <source>Reminders</source>
         <translation>Напоминания</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1367"/>
+        <location filename="../src/Dialogs.cpp" line="1400"/>
         <source>Make all the same</source>
         <translation>Сделать все одинаковыми</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1368"/>
+        <location filename="../src/Dialogs.cpp" line="1401"/>
         <source>Make Asr, Maghrib and Ishaa the same</source>
         <translation>Сделать Аср, Магриб и Ишу одинаковыми</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1378"/>
+        <location filename="../src/Dialogs.cpp" line="1411"/>
         <source>Prayer</source>
         <translation>Молитва</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1378"/>
+        <location filename="../src/Dialogs.cpp" line="1411"/>
         <source>Before</source>
         <translation>До</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1378"/>
+        <location filename="../src/Dialogs.cpp" line="1411"/>
         <source>After</source>
         <translation>После</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1379"/>
+        <location filename="../src/Dialogs.cpp" line="1412"/>
         <source>Fixed time</source>
         <translation>Фиксированное время</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1379"/>
+        <location filename="../src/Dialogs.cpp" line="1412"/>
         <source>Iqama</source>
         <translation>Икама</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1436"/>
+        <location filename="../src/Dialogs.cpp" line="1469"/>
         <source>Enable reminder before %1</source>
         <translation>Включить напоминание до %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1438"/>
+        <location filename="../src/Dialogs.cpp" line="1471"/>
         <source>Minutes before %1</source>
         <translation>Минут до %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1440"/>
+        <location filename="../src/Dialogs.cpp" line="1473"/>
         <source>Enable reminder after %1</source>
         <translation>Включить напоминание после %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1442"/>
+        <location filename="../src/Dialogs.cpp" line="1475"/>
         <source>Minutes after %1</source>
         <translation>Минут после %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1444"/>
+        <location filename="../src/Dialogs.cpp" line="1477"/>
         <source>Enable fixed reminder for %1</source>
         <translation>Включить фиксированное напоминание для %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1446"/>
+        <location filename="../src/Dialogs.cpp" line="1479"/>
         <source>Fixed time for %1</source>
         <translation>Фиксированное время для %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1448"/>
+        <location filename="../src/Dialogs.cpp" line="1481"/>
         <source>Enable iqama reminder for %1</source>
         <translation>Включить напоминание икамы для %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1450"/>
+        <location filename="../src/Dialogs.cpp" line="1483"/>
         <source>Iqama minutes for %1</source>
         <translation>Минуты икамы для %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1486"/>
+        <location filename="../src/Dialogs.cpp" line="1519"/>
         <source>Reminder Visual Alerts</source>
         <translation>Визуальные напоминания</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1491"/>
+        <location filename="../src/Dialogs.cpp" line="1524"/>
         <source>Display desktop notification</source>
         <translation>Показывать уведомление</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1492"/>
-        <location filename="../src/Dialogs.cpp" line="1555"/>
+        <location filename="../src/Dialogs.cpp" line="1525"/>
+        <location filename="../src/Dialogs.cpp" line="1588"/>
         <source>Display the main window</source>
         <translation>Показывать главное окно</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1493"/>
-        <location filename="../src/Dialogs.cpp" line="1556"/>
+        <location filename="../src/Dialogs.cpp" line="1526"/>
+        <location filename="../src/Dialogs.cpp" line="1589"/>
         <source>Flash the tray icon</source>
         <translation>Мигать значком в трее</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1499"/>
+        <location filename="../src/Dialogs.cpp" line="1532"/>
         <source>Reminder Audio Alerts</source>
         <translation>Звуковые напоминания</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1507"/>
+        <location filename="../src/Dialogs.cpp" line="1540"/>
         <source>Custom reminder file</source>
         <translation>Свой файл напоминания</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1508"/>
+        <location filename="../src/Dialogs.cpp" line="1541"/>
         <source>Custom reminder folder</source>
         <translation>Своя папка напоминаний</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1520"/>
+        <location filename="../src/Dialogs.cpp" line="1553"/>
         <source>Reminder audio is played for before/after, fixed-time and iqama reminders.</source>
         <translation>Звук напоминаний воспроизводится для напоминаний до/после, фиксированного времени и икамы.</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1529"/>
+        <location filename="../src/Dialogs.cpp" line="1562"/>
         <source>Other Settings</source>
         <translation>Другие настройки</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1535"/>
+        <location filename="../src/Dialogs.cpp" line="1568"/>
         <source>Window</source>
         <translation>Окно</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1540"/>
+        <location filename="../src/Dialogs.cpp" line="1573"/>
         <source>Always on top</source>
         <translation>Поверх всех окон</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1541"/>
+        <location filename="../src/Dialogs.cpp" line="1574"/>
         <source>Keep running in the system tray when closed</source>
         <translation>Оставаться в трее при закрытии</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1542"/>
+        <location filename="../src/Dialogs.cpp" line="1575"/>
         <source>Start minimized</source>
         <translation>Запускать свёрнутым</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1543"/>
+        <location filename="../src/Dialogs.cpp" line="1576"/>
         <source>Start automatically on login</source>
         <translation>Запускать при входе</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1550"/>
+        <location filename="../src/Dialogs.cpp" line="1583"/>
         <source>Prayer Visual Alerts</source>
         <translation>Оповещения</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1562"/>
+        <location filename="../src/Dialogs.cpp" line="1595"/>
         <source>Calendar</source>
         <translation>Календарь</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1567"/>
+        <location filename="../src/Dialogs.cpp" line="1600"/>
         <source>Show the Hijri date on the main screen</source>
         <translation>Хиджрийская дата на главном экране</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1573"/>
+        <location filename="../src/Dialogs.cpp" line="1606"/>
         <source>Hijri date offset</source>
         <translation>Смещение даты хиджры</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1260"/>
-        <location filename="../src/Dialogs.cpp" line="1576"/>
+        <location filename="../src/Dialogs.cpp" line="1293"/>
+        <location filename="../src/Dialogs.cpp" line="1609"/>
         <source> day(s)</source>
         <translation> день(дней)</translation>
     </message>
@@ -2104,334 +2130,334 @@ Save anyway?</source>
         <translation>Включить звук (азан, напоминания, чтения и звук при запуске)</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1587"/>
+        <location filename="../src/Dialogs.cpp" line="1620"/>
         <source>Time format</source>
         <translation>Формат времени</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1590"/>
+        <location filename="../src/Dialogs.cpp" line="1623"/>
         <source>12-hour: hh:mm AM/PM</source>
         <translation>12-часовой: hh:mm AM/PM</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1591"/>
+        <location filename="../src/Dialogs.cpp" line="1624"/>
         <source>12-hour: hh:mm:ss AM/PM</source>
         <translation>12-часовой: hh:mm:ss AM/PM</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1592"/>
+        <location filename="../src/Dialogs.cpp" line="1625"/>
         <source>24-hour: HH:mm</source>
         <translation>24-часовой: HH:mm</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1593"/>
+        <location filename="../src/Dialogs.cpp" line="1626"/>
         <source>24-hour: HH:mm:ss</source>
         <translation>24-часовой: HH:mm:ss</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1595"/>
+        <location filename="../src/Dialogs.cpp" line="1628"/>
         <source>12-hour or 24-hour clock; the current time can also show seconds.</source>
         <translation>12- или 24-часовой формат; текущее время может также показывать секунды.</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1602"/>
+        <location filename="../src/Dialogs.cpp" line="1635"/>
         <source>Qiblah</source>
         <translation>Кибла</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1607"/>
+        <location filename="../src/Dialogs.cpp" line="1640"/>
         <source>Show the Qiblah panel</source>
         <translation>Показывать Киблу</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1608"/>
+        <location filename="../src/Dialogs.cpp" line="1641"/>
         <source>Show the angle clockwise from North</source>
         <translation>Угол по часовой стрелке</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1614"/>
+        <location filename="../src/Dialogs.cpp" line="1647"/>
         <source>Masjid Screen</source>
         <translation>Экран мечети</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1618"/>
+        <location filename="../src/Dialogs.cpp" line="1651"/>
         <source>Display on</source>
         <translation>Показывать на</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1621"/>
+        <location filename="../src/Dialogs.cpp" line="1654"/>
         <source>Shows the clock, the next prayer and today&apos;s times full-screen.</source>
         <translation>Показывает часы, следующий намаз и времена на сегодня во весь экран.</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1625"/>
+        <location filename="../src/Dialogs.cpp" line="1658"/>
         <source>Security</source>
         <translation>Безопасность</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1630"/>
+        <location filename="../src/Dialogs.cpp" line="1663"/>
         <source>Lock screen on Pray Now</source>
         <translation>Блокировать экран при молитве</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1631"/>
+        <location filename="../src/Dialogs.cpp" line="1664"/>
         <source>Screen saver on Pray Now</source>
         <translation>Включать заставку при молитве</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1633"/>
+        <location filename="../src/Dialogs.cpp" line="1666"/>
         <source>Show splash on startup</source>
         <translation>Заставка при запуске</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1639"/>
+        <location filename="../src/Dialogs.cpp" line="1672"/>
         <source>Integration</source>
         <translation>Интеграция</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1641"/>
+        <location filename="../src/Dialogs.cpp" line="1674"/>
         <source>Enable the D-Bus interface</source>
         <translation>Включить интерфейс D-Bus</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1645"/>
+        <location filename="../src/Dialogs.cpp" line="1678"/>
         <source> s</source>
         <translation> с</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1648"/>
+        <location filename="../src/Dialogs.cpp" line="1681"/>
         <source>D-Bus update interval</source>
         <translation>Интервал обновления D-Bus</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1651"/>
+        <location filename="../src/Dialogs.cpp" line="1684"/>
         <source>Language</source>
         <translation>Язык</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1655"/>
+        <location filename="../src/Dialogs.cpp" line="1688"/>
         <source>System language</source>
         <translation>Системный язык</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1656"/>
+        <location filename="../src/Dialogs.cpp" line="1689"/>
         <source>English</source>
         <translation>Английский</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1657"/>
+        <location filename="../src/Dialogs.cpp" line="1690"/>
         <source>Русский</source>
         <translation>Русский</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1658"/>
+        <location filename="../src/Dialogs.cpp" line="1691"/>
         <source>Changing the language restarts Namaz.</source>
         <translation>Смена языка перезапустит Namaz.</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1660"/>
+        <location filename="../src/Dialogs.cpp" line="1693"/>
         <source>Interface language</source>
         <translation>Язык интерфейса</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1677"/>
+        <location filename="../src/Dialogs.cpp" line="1710"/>
         <source>Restore Defaults</source>
         <translation>Сбросить настройки</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1781"/>
+        <location filename="../src/Dialogs.cpp" line="1814"/>
         <source>Primary screen</source>
         <translation>Основной экран</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1782"/>
+        <location filename="../src/Dialogs.cpp" line="1815"/>
         <source>All screens</source>
         <translation>Все экраны</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1786"/>
+        <location filename="../src/Dialogs.cpp" line="1819"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1788"/>
+        <location filename="../src/Dialogs.cpp" line="1821"/>
         <source>%1×%2</source>
         <translation>%1×%2</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1800"/>
+        <location filename="../src/Dialogs.cpp" line="1833"/>
         <source>Select Audio File</source>
         <translation>Выберите аудиофайл</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1801"/>
+        <location filename="../src/Dialogs.cpp" line="1834"/>
         <source>WAV files (*.wav);;All files (*)</source>
         <translation>WAV-файлы (*.wav);;Все файлы (*)</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1809"/>
+        <location filename="../src/Dialogs.cpp" line="1842"/>
         <source>Select Audio Folder</source>
         <translation>Выберите папку со звуками</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1823"/>
-        <location filename="../src/Dialogs.cpp" line="1834"/>
-        <location filename="../src/Dialogs.cpp" line="1845"/>
-        <location filename="../src/Dialogs.cpp" line="2068"/>
+        <location filename="../src/Dialogs.cpp" line="1856"/>
+        <location filename="../src/Dialogs.cpp" line="1867"/>
+        <location filename="../src/Dialogs.cpp" line="1878"/>
+        <location filename="../src/Dialogs.cpp" line="2101"/>
         <source>Audio</source>
         <translation>Аудио</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1824"/>
+        <location filename="../src/Dialogs.cpp" line="1857"/>
         <source>Audio file not found: %1</source>
         <translation>Аудиофайл не найден: %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1835"/>
+        <location filename="../src/Dialogs.cpp" line="1868"/>
         <source>Audio file not found:
 %1</source>
         <translation>Аудиофайл не найден:
 %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1846"/>
+        <location filename="../src/Dialogs.cpp" line="1879"/>
         <source>No WAV files found in:
 %1</source>
         <translation>В папке не найдены WAV-файлы:
 %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1852"/>
+        <location filename="../src/Dialogs.cpp" line="1885"/>
         <source>After Fajr</source>
         <translation>После Фаджра</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1855"/>
+        <location filename="../src/Dialogs.cpp" line="1888"/>
         <source>After Friday Fajr</source>
         <translation>После пятничного Фаджра</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1858"/>
+        <location filename="../src/Dialogs.cpp" line="1891"/>
         <source>After Dhuhr</source>
         <translation>После Зухра</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1861"/>
+        <location filename="../src/Dialogs.cpp" line="1894"/>
         <source>After Asr</source>
         <translation>После Асра</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1864"/>
+        <location filename="../src/Dialogs.cpp" line="1897"/>
         <source>After Maghrib</source>
         <translation>После Магриба</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1867"/>
+        <location filename="../src/Dialogs.cpp" line="1900"/>
         <source>After Ishaa</source>
         <translation>После Иши</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1870"/>
+        <location filename="../src/Dialogs.cpp" line="1903"/>
         <source>Before sleep</source>
         <translation>Перед сном</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1873"/>
+        <location filename="../src/Dialogs.cpp" line="1906"/>
         <source>Friday: Al-Kahf</source>
         <translation>Пятница: аль-Кахф</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1881"/>
+        <location filename="../src/Dialogs.cpp" line="1914"/>
         <source>Al-Kahf</source>
         <translation>аль-Кахф</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1883"/>
+        <location filename="../src/Dialogs.cpp" line="1916"/>
         <source>As-Sajda</source>
         <translation>ас-Саджда</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1885"/>
+        <location filename="../src/Dialogs.cpp" line="1918"/>
         <source>Al-Mulk</source>
         <translation>аль-Мульк</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1887"/>
+        <location filename="../src/Dialogs.cpp" line="1920"/>
         <source>Al-Insan</source>
         <translation>аль-Инсан</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1889"/>
+        <location filename="../src/Dialogs.cpp" line="1922"/>
         <source>Al-Ikhlas</source>
         <translation>Аль-Ихлас</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1891"/>
+        <location filename="../src/Dialogs.cpp" line="1924"/>
         <source>Al-Falaq</source>
         <translation>аль-Фаляк</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1893"/>
+        <location filename="../src/Dialogs.cpp" line="1926"/>
         <source>An-Nas</source>
         <translation>ан-Нас</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1895"/>
+        <location filename="../src/Dialogs.cpp" line="1928"/>
         <source>Surah %1</source>
         <translation>Сура %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1911"/>
+        <location filename="../src/Dialogs.cpp" line="1944"/>
         <source>%1 ×%2</source>
         <translation>%1 ×%2</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1920"/>
+        <location filename="../src/Dialogs.cpp" line="1953"/>
         <source>Sunrise</source>
         <translation>Восход</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1933"/>
+        <location filename="../src/Dialogs.cpp" line="1966"/>
         <source>Friday</source>
         <translation>пятница</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="1958"/>
+        <location filename="../src/Dialogs.cpp" line="1991"/>
         <source>Friday only</source>
         <translation>Только пятница</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="2026"/>
+        <location filename="../src/Dialogs.cpp" line="2059"/>
         <source>Play the first surah of this reading</source>
         <translation>Прослушать первую суру этого чтения</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="2069"/>
+        <location filename="../src/Dialogs.cpp" line="2102"/>
         <source>The bundled recording for surah %1 is missing.</source>
         <translation>В комплекте нет записи суры %1.</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="2110"/>
+        <location filename="../src/Dialogs.cpp" line="2143"/>
         <source>Included with Namaz</source>
         <translation>Входит в комплект</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="2111"/>
+        <location filename="../src/Dialogs.cpp" line="2144"/>
         <source>Missing from the package: %1</source>
         <translation>Нет в комплекте: %1</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="2373"/>
+        <location filename="../src/Dialogs.cpp" line="2411"/>
         <source>Delete all journal records and reset the qada counters?</source>
         <translation>Удалить все записи журнала и обнулить счётчики кады?</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="2492"/>
+        <location filename="../src/Dialogs.cpp" line="2534"/>
         <source>Preferences</source>
         <translation>Параметры</translation>
     </message>
     <message>
-        <location filename="../src/Dialogs.cpp" line="2493"/>
+        <location filename="../src/Dialogs.cpp" line="2535"/>
         <source>Could not save the configuration file. Check the permissions of the configuration directory.</source>
         <translation>Не удалось сохранить файл конфигурации. Проверьте права доступа к каталогу конфигурации.</translation>
     </message>

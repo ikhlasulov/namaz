@@ -132,6 +132,18 @@ CMake install and user-install paths all copy `assets/audio/sunnah` into
 executable and in the source tree so a development build works without an
 install.
 
+A reading also survives a shutdown.  While it plays, the core writes
+`sunnah-state.json` in the config directory every five seconds (every second
+while it waits for the prayer) with the playlist, the track index, the offset,
+the schedule keys already consumed and the moment of the write.  `Core::new`
+loads that file and `tick_at` resumes the position as soon as the output is
+free, provided the age is within `sunnah_continue_minutes` (60 by default; the
+option is `sunnah_continue_after_restart`).  The state is removed when the
+reading ends, is stopped, is replaced by another sound, or when the option or
+the master switch is turned off.  Keeping the consumed keys in the state is
+what prevents the same schedule item from being appended twice after the
+restart.
+
 ## Configuration
 
 The config directory is `$XDG_CONFIG_HOME/namaz/config.toml` (or

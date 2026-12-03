@@ -522,17 +522,27 @@ void DialogTest::preferencesSunnahSchedule() {
     auto *fajr = dialog.findChild<QCheckBox *>(QStringLiteral("SunnahItem_fajr"));
     auto *sleep = dialog.findChild<QCheckBox *>(QStringLiteral("SunnahItem_sleep"));
     auto *offset = dialog.findChild<QSpinBox *>(QStringLiteral("SunnahOffset_fajr"));
+    auto *cont = dialog.findChild<QCheckBox *>(QStringLiteral("SunnahContinueCheck"));
+    auto *contMin = dialog.findChild<QSpinBox *>(
+        QStringLiteral("SunnahContinueMinutesSpin"));
     QVERIFY(master);
     QVERIFY(resume);
     QVERIFY(fajr);
     QVERIFY(sleep);
     QVERIFY(offset);
+    QVERIFY(cont);
+    QVERIFY(contMin);
     // Everything is enabled by default, including the sleep reading.
     QVERIFY(master->isChecked());
     QVERIFY(fajr->isChecked());
     QVERIFY(sleep->isChecked());
     QCOMPARE(resume->value(), 10);
     QCOMPARE(offset->value(), 12);
+    QVERIFY(cont->isChecked());
+    QCOMPARE(contMin->value(), 60);
+    QVERIFY(contMin->isEnabled());
+    cont->setChecked(false);
+    QVERIFY(!contMin->isEnabled());
 
     auto *disableAll = dialog.findChild<QPushButton *>(QStringLiteral("SunnahDisableAll"));
     QVERIFY(disableAll);
@@ -553,12 +563,17 @@ void DialogTest::preferencesSunnahSchedule() {
     QVERIFY(sleep->isChecked());
     master->setChecked(true);
     offset->setValue(17);
+    cont->setChecked(true);
+    contMin->setValue(25);
 
     auto *apply = dialogButton(&dialog, QDialogButtonBox::Apply);
     QVERIFY(apply);
     apply->click();
     const QJsonObject config = configOf(core);
     QCOMPARE(config.value(QStringLiteral("sunnah_enabled")).toBool(), true);
+    QCOMPARE(config.value(QStringLiteral("sunnah_continue_after_restart")).toBool(),
+             true);
+    QCOMPARE(config.value(QStringLiteral("sunnah_continue_minutes")).toInt(), 25);
     const QJsonArray items = config.value(QStringLiteral("sunnah_items")).toArray();
     QCOMPARE(items.size(), 8);
     QJsonObject fajrItem;

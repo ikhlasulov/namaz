@@ -188,6 +188,8 @@ private:
     QComboBox *m_language = nullptr;
     QCheckBox *m_sunnahEnabled = nullptr;
     QSpinBox *m_sunnahResume = nullptr;
+    QCheckBox *m_sunnahContinue = nullptr;
+    QSpinBox *m_sunnahContinueMinutes = nullptr;
     QWidget *m_sunnahPage = nullptr;
     QGridLayout *m_sunnahGrid = nullptr;
     QList<QString> m_sunnahIds;

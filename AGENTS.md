@@ -126,9 +126,13 @@ release is broken, publish the next patch version.
   hours later).  An adhan interrupts a reading; the audio worker remembers the
   track and offset and the core resumes it after the prayer at
   `prayer + iqama + sunnah_resume_minutes`.  Tracks that become due while a
-  reading plays are appended, never cut in.  Guard tests:
-  `sunnah_reading_fires_at_its_offset_and_only_once`,
-  `sunnah_reading_rejects_a_stale_start`, `friday_items_run_only_on_friday`.
+  reading plays are appended, never cut in.  The position is written to
+  `sunnah-state.json` and resumed after a restart within
+  `sunnah_continue_minutes`; the saved keys prevent duplicate appends, and the
+  state is removed when the reading ends, is stopped or is disabled.  Guard
+  tests: `sunnah_reading_fires_at_its_offset_and_only_once`,
+  `sunnah_reading_rejects_a_stale_start`, `friday_items_run_only_on_friday`,
+  `saved_reading_roundtrips_and_validates`.
 - **Journal reminders never get lost.** The tracker reports the prayer that is
   currently due through `PrayerTracker::activeReminder()`; the UI decides how
   often to repeat it with `ReminderRepeat` (`repeat_minutes`, default 5, and

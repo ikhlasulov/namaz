@@ -131,6 +131,10 @@ pub struct Config {
     /// itself.  The recordings ship with Namaz; there is no folder setting.
     pub sunnah_enabled: bool,
     pub sunnah_resume_minutes: i32,
+    /// Continue a reading that was interrupted by a shutdown or reboot.
+    pub sunnah_continue_after_restart: bool,
+    /// How long after the last heartbeat a saved reading may be resumed.
+    pub sunnah_continue_minutes: i32,
     pub sunnah_items: Vec<sunnah::SunnahItem>,
 }
 
@@ -212,6 +216,8 @@ impl Default for Config {
             hijri_calendar: true,
             sunnah_enabled: true,
             sunnah_resume_minutes: 10,
+            sunnah_continue_after_restart: true,
+            sunnah_continue_minutes: 60,
             sunnah_items: sunnah::default_items(),
         }
     }
@@ -247,6 +253,14 @@ fn config_path() -> std::path::PathBuf {
     config_path_in(xdg.as_deref(), home_dir().as_deref())
 }
 
+/// Directory that holds `config.toml` and the runtime state files.
+pub(crate) fn config_directory() -> std::path::PathBuf {
+    config_path()
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+}
+
 /// Keep settings written by older versions meaningful after a schema change.
 fn migrate_config(cfg: &mut Config) {
     // The first UI used 1..4 for the extreme-latitude combo, but those values
@@ -274,6 +288,7 @@ fn migrate_config(cfg: &mut Config) {
     sunnah::merge_defaults(&mut cfg.sunnah_items);
     cfg.sunnah_items = sunnah::sanitize(std::mem::take(&mut cfg.sunnah_items));
     cfg.sunnah_resume_minutes = cfg.sunnah_resume_minutes.clamp(0, 180);
+    cfg.sunnah_continue_minutes = cfg.sunnah_continue_minutes.clamp(1, 1440);
 }
 
 fn load_config_from(path: &std::path::Path) -> Config {
@@ -673,6 +688,11 @@ fn event_time(date: NaiveDate, seconds: i64) -> NaiveDateTime {
         + ChronoDuration::seconds(seconds)
 }
 
+/// Convert a wall-clock time in the current offset to a Unix timestamp.
+fn epoch_of_local(now: &chrono::DateTime<FixedOffset>, at: NaiveDateTime) -> i64 {
+    at.and_utc().timestamp() - now.offset().local_minus_utc() as i64
+}
+
 /// Absolute (not time-of-day) due check.  This is what makes events that
 /// cross midnight, and events missed while the machine was asleep, reliable.
 fn due_at(now: NaiveDateTime, at: NaiveDateTime, grace_seconds: i64) -> bool {
@@ -793,12 +813,44 @@ pub struct Core {
     /// When an interrupted sunnah reading continues after the prayer.
     /// Runtime only; never written to `config.toml`.
     sunnah_resume_at: Option<NaiveDateTime>,
+    /// Reading loaded from the restart state file, waiting for the
+    /// speakers to be free.
+    sunnah_saved: Option<sunnah::SavedReading>,
+    /// True while a state file exists and should be removed when the
+    /// reading ends or the feature is disabled.
+    sunnah_have_state: bool,
+    /// Last heartbeat (Unix time) written to the state file.
+    sunnah_last_save: Option<i64>,
+    /// Schedule keys consumed by the current reading, so a restart cannot
+    /// append the same item twice.
+    sunnah_current_keys: Vec<String>,
+    /// Last schedule item appended to the current reading.
+    sunnah_current_item: String,
 }
 
 impl Core {
     pub fn new() -> Self {
         let cfg = load_config();
         let today = local_now(&cfg).date_naive();
+        let continuation_allowed =
+            cfg.sunnah_enabled && cfg.athan_enabled && cfg.sunnah_continue_after_restart;
+        let saved = if continuation_allowed {
+            sunnah::load_reading().filter(|saved| {
+                cfg.sunnah_items
+                    .iter()
+                    .find(|item| item.id == saved.item)
+                    .map(|item| item.enabled)
+                    .unwrap_or(false)
+            })
+        } else {
+            None
+        };
+        // A state file that cannot be continued is useless; drop it so an old
+        // position is never replayed days later.
+        if saved.is_none() {
+            sunnah::clear_reading();
+        }
+        let have_state = saved.is_some();
         Self {
             cfg,
             selected: today,
@@ -807,6 +859,11 @@ impl Core {
             last_date: today,
             tracker_mask: 0,
             sunnah_resume_at: None,
+            sunnah_saved: saved,
+            sunnah_have_state: have_state,
+            sunnah_last_save: None,
+            sunnah_current_keys: Vec::new(),
+            sunnah_current_item: String::new(),
         }
     }
 
@@ -1121,6 +1178,10 @@ impl Core {
             }
             self.last_date = today;
         }
+        // A reading saved before a shutdown continues as soon as the output
+        // is free.  It runs before the schedule so its keys are already
+        // consumed and the same item cannot be appended twice.
+        self.resume_saved_reading(&now);
         let mut events = Vec::new();
         let seed = (now_naive.time().num_seconds_from_midnight() as u64)
             ^ (today.num_days_from_ce() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
@@ -1325,6 +1386,9 @@ impl Core {
                             self.cfg.sunnah_resume_minutes,
                         );
                         self.sunnah_resume_at = Some(event_time(schedule, resume));
+                        // Save the paused position immediately; a shutdown
+                        // during the prayer must not lose it.
+                        self.sunnah_last_save = None;
                     }
                     if self.cfg.notifications_enabled && !self.tracker_notification_masked(i) {
                         if is_russian(&self.cfg) {
@@ -1349,8 +1413,10 @@ impl Core {
 
             // Automatic sunnah readings.  They share the event loop with the
             // athan, so an athan that is due in the same second always starts
-            // first and a reading never covers it.
-            if self.cfg.sunnah_enabled && self.cfg.athan_enabled {
+            // first and a reading never covers it.  A saved reading that is
+            // still waiting for the speakers keeps the schedule quiet so the
+            // two cannot overlap.
+            if self.cfg.sunnah_enabled && self.cfg.athan_enabled && self.sunnah_saved.is_none() {
                 let friday = schedule.weekday() == chrono::Weekday::Fri;
                 for item in &self.cfg.sunnah_items {
                     if !item.enabled || !sunnah::day_matches(&item.day, friday) {
@@ -1371,7 +1437,7 @@ impl Core {
                         continue;
                     }
                     let key = format!("{day_key}:sunnah:{}:{at_seconds}", item.id);
-                    if !self.seen_events.insert(key) {
+                    if !self.seen_events.insert(key.clone()) {
                         continue;
                     }
                     let expanded = sunnah::expand(&item.tracks);
@@ -1390,7 +1456,9 @@ impl Core {
                         }));
                         continue;
                     }
-                    let started = if audio::is_sunnah_active() || audio::has_paused_sunnah() {
+                    let appending = audio::is_sunnah_active() || audio::has_paused_sunnah();
+                    let mut fresh = false;
+                    let started = if appending {
                         // The previous reading (or the one waiting for the
                         // prayer to end) gets the new tracks appended, so a
                         // long surah is never cut by the next item.
@@ -1398,6 +1466,7 @@ impl Core {
                         if !appended && !audio::is_athan_active() {
                             // The reading ended between the check and the
                             // append; start the new one instead of losing it.
+                            fresh = true;
                             audio::play_sunnah_paths(&expanded.paths)
                         } else {
                             appended
@@ -1405,8 +1474,17 @@ impl Core {
                     } else if audio::is_athan_active() {
                         false
                     } else {
+                        fresh = true;
                         audio::play_sunnah_paths(&expanded.paths)
                     };
+                    if started {
+                        if fresh {
+                            self.sunnah_current_keys.clear();
+                        }
+                        self.sunnah_current_keys.push(key);
+                        self.sunnah_current_item = item.id.clone();
+                        self.sunnah_last_save = None;
+                    }
                     events.push(json!({
                         "type": "sunnah",
                         "id": item.id,
@@ -1417,7 +1495,144 @@ impl Core {
             }
         }
 
+        self.persist_sunnah_state(&now);
         json!(events)
+    }
+
+    /// Continue a saved reading once the speakers are free.
+    fn resume_saved_reading(&mut self, now: &chrono::DateTime<FixedOffset>) {
+        let Some(saved) = self.sunnah_saved.clone() else {
+            return;
+        };
+        let allowed = self.cfg.sunnah_enabled
+            && self.cfg.athan_enabled
+            && self.cfg.sunnah_continue_after_restart;
+        let window_minutes = self.cfg.sunnah_continue_minutes.max(1);
+        let now_epoch = now.timestamp();
+        // A reading that was paused for the prayer may be older than the
+        // window; it is still valid until the prayer window itself is over.
+        if !allowed || sunnah::saved_reading_expired(&saved, now_epoch, window_minutes) {
+            sunnah::clear_reading();
+            self.sunnah_have_state = false;
+            self.sunnah_saved = None;
+            return;
+        }
+        if !sunnah::saved_reading_due(&saved, now_epoch, window_minutes) {
+            return;
+        }
+        if audio::is_athan_active() || audio::is_playing() {
+            return;
+        }
+        let paths: Vec<std::path::PathBuf> =
+            saved.paths.iter().map(std::path::PathBuf::from).collect();
+        let offset = std::time::Duration::from_millis(saved.offset_ms);
+        if audio::resume_saved_sunnah(&paths, saved.index, offset) {
+            for key in &saved.keys {
+                self.seen_events.insert(key.clone());
+            }
+            self.sunnah_current_keys = saved.keys;
+            self.sunnah_current_item = saved.item;
+            self.sunnah_last_save = Some(now_epoch);
+            self.sunnah_saved = None;
+        } else {
+            // The files are gone or the output device refused to open; do not
+            // keep retrying a position that cannot be played.
+            sunnah::clear_reading();
+            self.sunnah_have_state = false;
+            self.sunnah_saved = None;
+        }
+    }
+
+    /// Write the current reading position for a later restart.
+    fn persist_sunnah_state(&mut self, now: &chrono::DateTime<FixedOffset>) {
+        // The resume slot is only meaningful while the worker still holds the
+        // interrupted reading.  A manual stop clears that snapshot; forget the
+        // slot too, otherwise the saved position would survive a stop.
+        if self.sunnah_resume_at.is_some()
+            && !audio::has_paused_sunnah()
+            && !audio::is_sunnah_active()
+        {
+            self.sunnah_resume_at = None;
+        }
+        let enabled = self.cfg.sunnah_enabled
+            && self.cfg.athan_enabled
+            && self.cfg.sunnah_continue_after_restart;
+        if !enabled {
+            if self.sunnah_have_state {
+                sunnah::clear_reading();
+                self.sunnah_have_state = false;
+            }
+            self.sunnah_saved = None;
+            self.sunnah_resume_at = None;
+            self.sunnah_last_save = None;
+            self.sunnah_current_keys.clear();
+            self.sunnah_current_item.clear();
+            return;
+        }
+        let progress = if audio::is_sunnah_active() {
+            audio::sunnah_progress()
+        } else if audio::has_paused_sunnah() {
+            audio::paused_progress()
+        } else {
+            None
+        };
+        let Some(progress) = progress else {
+            // Nothing is playing or waiting: the reading ended, was stopped
+            // or was replaced by another sound.  Give a just-resumed reading a
+            // moment to reach the worker before deleting its state.
+            let recently_saved = self
+                .sunnah_last_save
+                .map(|last| now.timestamp() - last < 10)
+                .unwrap_or(false);
+            if self.sunnah_saved.is_none()
+                && self.sunnah_resume_at.is_none()
+                && self.sunnah_have_state
+                && !recently_saved
+            {
+                sunnah::clear_reading();
+                self.sunnah_have_state = false;
+                self.sunnah_last_save = None;
+                self.sunnah_current_keys.clear();
+                self.sunnah_current_item.clear();
+            }
+            return;
+        };
+        if self.sunnah_saved.is_some() {
+            return;
+        }
+        let now_epoch = now.timestamp();
+        // While the reading plays a heartbeat every five seconds is enough;
+        // a paused reading writes immediately so a shutdown during the prayer
+        // keeps the exact position.
+        let interval = if audio::has_paused_sunnah() { 1 } else { 5 };
+        if self
+            .sunnah_last_save
+            .map(|last| now_epoch - last < interval)
+            .unwrap_or(false)
+        {
+            return;
+        }
+        let saved = sunnah::SavedReading {
+            version: sunnah::SAVED_READING_VERSION,
+            item: self.sunnah_current_item.clone(),
+            keys: self.sunnah_current_keys.clone(),
+            paths: progress
+                .paths
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect(),
+            index: progress.index,
+            offset_ms: progress.offset.as_millis() as u64,
+            saved_at: now_epoch,
+            resume_after: self
+                .sunnah_resume_at
+                .map(|at| epoch_of_local(now, at))
+                .unwrap_or(0),
+        };
+        if sunnah::save_reading(&saved) {
+            self.sunnah_have_state = true;
+            self.sunnah_last_save = Some(now_epoch);
+        }
     }
 
     fn athan_paths(&self, index: usize, seed: u64) -> Vec<std::path::PathBuf> {
@@ -2320,13 +2535,33 @@ pub extern "C" fn namaz_core_apply_preferences_json(
         core.cfg.sunnah_resume_minutes,
     )
     .clamp(0, 180);
+    core.cfg.sunnah_continue_after_restart = json_bool(
+        &value,
+        "sunnah_continue_after_restart",
+        core.cfg.sunnah_continue_after_restart,
+    );
+    core.cfg.sunnah_continue_minutes = json_i32(
+        &value,
+        "sunnah_continue_minutes",
+        core.cfg.sunnah_continue_minutes,
+    )
+    .clamp(1, 1440);
     if let Some(items) = value.get("sunnah_items") {
         if let Ok(parsed) = serde_json::from_value::<Vec<sunnah::SunnahItem>>(items.clone()) {
             core.cfg.sunnah_items = sunnah::sanitize(parsed);
         }
     }
-    if !core.cfg.sunnah_enabled || !core.cfg.athan_enabled {
+    if !core.cfg.sunnah_enabled
+        || !core.cfg.athan_enabled
+        || !core.cfg.sunnah_continue_after_restart
+    {
         audio::discard_sunnah_resume();
+        sunnah::clear_reading();
+        core.sunnah_have_state = false;
+        core.sunnah_saved = None;
+        core.sunnah_resume_at = None;
+        core.sunnah_current_keys.clear();
+        core.sunnah_current_item.clear();
     }
     // Sunrise is not a congregational prayer.
     core.cfg.iqama[1] = 0;
@@ -2519,6 +2754,11 @@ mod tests {
             last_date: selected,
             tracker_mask: 0,
             sunnah_resume_at: None,
+            sunnah_saved: None,
+            sunnah_have_state: false,
+            sunnah_last_save: None,
+            sunnah_current_keys: Vec::new(),
+            sunnah_current_item: String::new(),
         }
     }
 
@@ -3334,9 +3574,13 @@ mod tests {
             .unwrap();
         fajr.enabled = false;
         fajr.offset = 33;
+        cfg.sunnah_continue_after_restart = false;
+        cfg.sunnah_continue_minutes = 25;
         assert!(save_config_to(&cfg, &path));
         let loaded = load_config_from(&path);
         assert_eq!(loaded.sunnah_items.len(), sunnah::default_items().len());
+        assert!(!loaded.sunnah_continue_after_restart);
+        assert_eq!(loaded.sunnah_continue_minutes, 25);
         let fajr = loaded
             .sunnah_items
             .iter()

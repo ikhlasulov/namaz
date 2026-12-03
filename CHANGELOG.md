@@ -4,6 +4,17 @@ All notable changes to Namaz are documented here.  The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2026-12-04
+
+### Added
+
+- An interrupted sunnah reading now continues after a shutdown or reboot.
+  Namaz saves the current track and position while a reading plays (and while
+  it waits for the prayer) and resumes from there if the app starts within the
+  configured window.  The option and the window (60 minutes by default) are on
+  the Sunnah page.  A reading that finished, was stopped or was replaced by
+  another sound is not resumed.
+
 ## [1.2.0] - 2026-12-04
 
 ### Added

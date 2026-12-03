@@ -294,6 +294,119 @@ pub fn resume_seconds(prayer_seconds: i64, iqama: i32, after: i32) -> i64 {
     prayer_seconds + (iqama.max(0) as i64 + after.max(0) as i64) * 60
 }
 
+/// Position of a reading that can be continued after a restart.
+///
+/// This is runtime state, not a preference: it is written while a reading
+/// plays (and while it waits for the prayer) and removed when the reading
+/// ends, is stopped or expires.  `keys` holds the schedule keys that were
+/// already consumed, so restarting cannot append the same item twice.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct SavedReading {
+    pub version: u32,
+    /// Last schedule item that was appended to the reading.
+    pub item: String,
+    pub keys: Vec<String>,
+    pub paths: Vec<String>,
+    pub index: usize,
+    pub offset_ms: u64,
+    /// Unix time of the last heartbeat.
+    pub saved_at: i64,
+    /// Unix time before which a paused reading should not continue (the
+    /// prayer is still going on).  Zero when the reading was not interrupted
+    /// by an adhan.
+    pub resume_after: i64,
+}
+
+pub const SAVED_READING_VERSION: u32 = 1;
+const MAX_SAVED_PATHS: usize = 128;
+const MAX_SAVED_MS: u64 = 24 * 60 * 60 * 1000;
+
+pub fn state_path() -> PathBuf {
+    crate::config_directory().join("sunnah-state.json")
+}
+
+/// Validate a state file before it is used.  A corrupt or hand-edited file
+/// must never make Namaz play something unexpected.
+pub fn sanitize_saved(mut saved: SavedReading) -> Option<SavedReading> {
+    if saved.version != SAVED_READING_VERSION {
+        return None;
+    }
+    if saved.paths.is_empty() || saved.paths.len() > MAX_SAVED_PATHS {
+        return None;
+    }
+    if saved.index >= saved.paths.len() {
+        return None;
+    }
+    saved.offset_ms = saved.offset_ms.min(MAX_SAVED_MS);
+    saved.keys.truncate(MAX_SAVED_PATHS);
+    saved.keys.retain(|key| !key.is_empty() && key.len() <= 160);
+    Some(saved)
+}
+
+pub fn load_reading_from(path: &std::path::Path) -> Option<SavedReading> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let saved = serde_json::from_str::<SavedReading>(&text).ok()?;
+    sanitize_saved(saved)
+}
+
+pub fn save_reading_to(path: &std::path::Path, saved: &SavedReading) -> bool {
+    let Some(saved) = sanitize_saved(saved.clone()) else {
+        return false;
+    };
+    let Ok(text) = serde_json::to_string_pretty(&saved) else {
+        return false;
+    };
+    if let Some(parent) = path.parent() {
+        if std::fs::create_dir_all(parent).is_err() {
+            return false;
+        }
+    }
+    let temporary = path.with_extension("json.tmp");
+    if std::fs::write(&temporary, text).is_err() {
+        return false;
+    }
+    if std::fs::rename(&temporary, path).is_err() {
+        let _ = std::fs::remove_file(&temporary);
+        return false;
+    }
+    true
+}
+
+pub fn load_reading() -> Option<SavedReading> {
+    load_reading_from(&state_path())
+}
+
+pub fn save_reading(saved: &SavedReading) -> bool {
+    save_reading_to(&state_path(), saved)
+}
+
+pub fn clear_reading() {
+    let _ = std::fs::remove_file(state_path());
+}
+
+/// True when a saved reading is too old to be continued.
+///
+/// The window counts from the last heartbeat.  A reading that was paused for
+/// the prayer stays valid until the pause itself is over (`resume_after`),
+/// even if that is later than the ordinary window.
+pub fn saved_reading_expired(saved: &SavedReading, now_epoch: i64, window_minutes: i32) -> bool {
+    if saved.saved_at <= 0 {
+        return true;
+    }
+    let window = window_minutes.max(1) as i64 * 60;
+    let expires = saved
+        .saved_at
+        .saturating_add(window)
+        .max(saved.resume_after.saturating_add(60));
+    now_epoch > expires
+}
+
+/// True when a saved reading may be started at `now_epoch`.
+pub fn saved_reading_due(saved: &SavedReading, now_epoch: i64, window_minutes: i32) -> bool {
+    !saved_reading_expired(saved, now_epoch, window_minutes) && saved.resume_after <= now_epoch
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -397,6 +510,70 @@ mod tests {
         let invalid = expand_from(&files, &[track("file:/tmp/x", 1)]);
         assert!(invalid.paths.is_empty());
         assert_eq!(invalid.missing, 1);
+    }
+
+    #[test]
+    fn saved_reading_roundtrips_and_validates() {
+        let dir = std::env::temp_dir().join(format!(
+            "namaz-sunnah-state-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("sunnah-state.json");
+        let saved = SavedReading {
+            version: SAVED_READING_VERSION,
+            item: "fajr".into(),
+            keys: vec!["2026-12-04:sunnah:fajr:123".into()],
+            paths: vec!["/bundle/SURAH_112.mp3".into()],
+            index: 0,
+            offset_ms: 4200,
+            saved_at: 100,
+            resume_after: 0,
+        };
+        assert!(save_reading_to(&path, &saved));
+        assert_eq!(load_reading_from(&path), Some(saved));
+        // A stale version, a bad index and an empty playlist are rejected.
+        let mut broken = SavedReading {
+            version: 0,
+            ..Default::default()
+        };
+        assert!(sanitize_saved(broken.clone()).is_none());
+        broken.version = SAVED_READING_VERSION;
+        assert!(sanitize_saved(broken.clone()).is_none());
+        broken.paths = vec!["/x.mp3".into()];
+        broken.index = 5;
+        assert!(sanitize_saved(broken).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saved_reading_expiry_handles_a_paused_window() {
+        let saved = SavedReading {
+            version: SAVED_READING_VERSION,
+            item: "fajr".into(),
+            keys: Vec::new(),
+            paths: vec!["/bundle/SURAH_112.mp3".into()],
+            index: 0,
+            offset_ms: 0,
+            saved_at: 1000,
+            resume_after: 4000,
+        };
+        // The prayer is still going on: valid, but not due yet.
+        assert!(!saved_reading_expired(&saved, 2000, 60));
+        assert!(!saved_reading_due(&saved, 2000, 60));
+        // After the pause it may continue even though a one-minute window
+        // would have expired long ago.
+        assert!(saved_reading_due(&saved, 4000, 1));
+        // Hours later it is gone.
+        assert!(saved_reading_expired(&saved, 100_000, 1));
+        // A state without a heartbeat is never resumed.
+        let empty = SavedReading::default();
+        assert!(saved_reading_expired(&empty, 1, 60));
+        assert!(!saved_reading_due(&empty, 1, 60));
     }
 
     #[test]

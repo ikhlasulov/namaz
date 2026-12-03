@@ -50,8 +50,9 @@ Qt 6 Widgets.
 - **Sunnah readings**: schedule full surahs to play after a prayer, on a
   Friday or before sleep.  Each item has its own offset from the prayer time,
   can be toggled separately, and never covers the adhan: a reading pauses for
-  the prayer and continues from the same place afterwards.  The recordings
-  ship with Namaz, exactly like the adhan.
+  the prayer and continues from the same place afterwards.  It can also
+  continue where it stopped after a shutdown or reboot, within a configurable
+  window.  The recordings ship with Namaz, exactly like the adhan.
 - **Desktop integration**: tray icon, notifications, D-Bus API, autostart,
   screen-locker support and a Masjid full-screen view.
 - **Prayer journal**: track the five obligatory prayers and Witr, confirm or
