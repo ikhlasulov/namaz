@@ -4,6 +4,22 @@ All notable changes to Namaz are documented here.  The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-04
+
+### Added
+
+- Every automatic sunnah reading now opens with the bundled isti'adha and
+  Bismillah (`ISTIADHA-BISMILLAH.mp3`) once per event, for example once before
+  the Fajr group of surahs rather than before each surah.  When a reading is
+  interrupted by the adhan or continues after a restart, the isti'adha and
+  Bismillah play again before the recitation resumes.
+
+### Changed
+
+- The bundled surah recordings no longer contain their own Bismillah, so the
+  prayer opening is heard exactly once at the start of the group instead of
+  being repeated at the beginning of every surah.
+
 ## [1.2.3] - 2026-12-04
 
 ### Fixed

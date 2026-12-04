@@ -168,6 +168,14 @@ pub const QURAN_SOUNDS: &[&str] = &["ALIHLAS"];
 pub const IQAMA_SOUNDS: &[&str] = &[];
 pub const BISMILLAH_SOUNDS: &[&str] = &["BISMILLAH"];
 
+/// Isti'adha and Bismillah that introduce a group of sunnah surahs.
+///
+/// It is part of the bundled sunnah set and is played once before the first
+/// surah of a reading, not before every surah in the group.  An interrupted
+/// reading starts with it again, so the listener always hears it before the
+/// continuation as well.
+pub const SUNNAH_INTRO: &str = "ISTIADHA-BISMILLAH";
+
 pub const AUDIO_EXTENSIONS: &[&str] = &["wav", "ogg", "mp3", "flac"];
 
 /// Directory that holds the bundled recordings (and `sunnah/` inside it).
@@ -267,6 +275,14 @@ pub fn sound_path(name: &str) -> Option<PathBuf> {
     find_audio_file(&wave_dir(), name)
 }
 
+/// Recording of the isti'adha and Bismillah that introduces a reading.
+///
+/// It lives next to the bundled surahs, so it is resolved from the sunnah
+/// directory and not from the user-writable wave folder.
+fn sunnah_intro_path() -> Option<PathBuf> {
+    find_audio_file(&sunnah_dir(), SUNNAH_INTRO)
+}
+
 pub fn sound_available(name: &str) -> bool {
     sound_path(name).is_some()
 }
@@ -335,13 +351,24 @@ fn append_tracks(sink: &Sink, paths: &[PathBuf]) -> usize {
 ///
 /// `try_seek` is used instead of decoding and discarding the skipped part:
 /// resuming a 40-minute surah near its end must not take seconds of CPU.
+///
+/// `intro` is the isti'adha/Bismillah that introduces the continuation.  It is
+/// queued before the resumed track; the returned flag tells the worker whether
+/// it actually started, so the saved position stays untouched while it plays.
 fn start_resumed_sink(
     stream: &mut Option<OutputStream>,
     handle: &mut Option<OutputStreamHandle>,
     snapshot: &PausedSunnah,
-) -> Option<(Sink, usize, Duration)> {
+    intro: Option<&Path>,
+) -> Option<(Sink, usize, Duration, bool)> {
     let volume = VOLUME.load(Ordering::Relaxed) as f32 / 100.0;
     let sink = open_sink(stream, handle, volume)?;
+    let intro_played = intro
+        .map(|path| {
+            let tracks = [path.to_path_buf()];
+            append_tracks(&sink, &tracks) > 0
+        })
+        .unwrap_or(false);
     let mut first = true;
     let mut resumed = false;
     let mut new_index = snapshot.index;
@@ -387,7 +414,7 @@ fn start_resumed_sink(
         sink.stop();
         return None;
     }
-    Some((sink, new_index, base))
+    Some((sink, new_index, base, intro_played))
 }
 
 fn sender() -> &'static Mutex<Sender<Command>> {
@@ -413,6 +440,11 @@ fn sender() -> &'static Mutex<Sender<Command>> {
             // seek.  `Sink::get_pos` counts from zero after the seek, so the
             // absolute position is `position_base + get_pos()`.
             let mut position_base = Duration::ZERO;
+            // While the isti'adha/Bismillah intro plays, this holds the
+            // position at which the surahs continue.  The intro therefore
+            // never advances the saved reading: an interruption during the
+            // intro replays the intro and continues from the same place.
+            let mut intro_resume: Option<(usize, Duration)> = None;
             loop {
                 match rx.recv_timeout(Duration::from_millis(250)) {
                     Ok(Command::Play(paths, volume, kind)) => {
@@ -420,22 +452,25 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                         // after the prayer.  Remember the exact position
                         // before the sink is replaced.
                         if kind == Kind::Athan && SUNNAH.load(Ordering::Relaxed) {
-                            let (index, offset) = match sink.as_ref() {
-                                Some(current) => {
-                                    let position = current.get_pos();
-                                    // The track may have changed since the last
-                                    // poll; treat a jump back to zero as the
-                                    // next file so a boundary does not replay
-                                    // the previous surah.
-                                    if position < last_position {
-                                        let index =
-                                            (track_index + 1).min(playlist.len().saturating_sub(1));
-                                        (index, position)
-                                    } else {
-                                        (track_index, position_base + position)
+                            let (index, offset) = match intro_resume {
+                                Some((index, offset)) => (index, offset),
+                                None => match sink.as_ref() {
+                                    Some(current) => {
+                                        let position = current.get_pos();
+                                        // The track may have changed since the last
+                                        // poll; treat a jump back to zero as the
+                                        // next file so a boundary does not replay
+                                        // the previous surah.
+                                        if position < last_position {
+                                            let index = (track_index + 1)
+                                                .min(playlist.len().saturating_sub(1));
+                                            (index, position)
+                                        } else {
+                                            (track_index, position_base + position)
+                                        }
                                     }
-                                }
-                                None => (track_index, position_base + last_position),
+                                    None => (track_index, position_base + last_position),
+                                },
                             };
                             remember_paused(&playlist, index, offset);
                         }
@@ -448,11 +483,24 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                             current.stop();
                         }
                         SUNNAH.store(false, Ordering::Relaxed);
+                        intro_resume = None;
                         let Some(new_sink) = open_sink(&mut _stream, &mut handle, volume) else {
                             PLAYING.store(false, Ordering::Relaxed);
                             ATHAN.store(false, Ordering::Relaxed);
                             clear_progress();
                             continue;
+                        };
+                        // The intro introduces a fresh group of surahs and is
+                        // never prepended to later appends.
+                        let intro_played = if kind == Kind::Sunnah {
+                            sunnah_intro_path()
+                                .map(|path| {
+                                    let tracks = [path];
+                                    append_tracks(&new_sink, &tracks) > 0
+                                })
+                                .unwrap_or(false)
+                        } else {
+                            false
                         };
                         let appended = append_tracks(&new_sink, &paths);
                         if appended > 0 {
@@ -464,6 +512,9 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                             ATHAN.store(kind == Kind::Athan, Ordering::Relaxed);
                             SUNNAH.store(kind == Kind::Sunnah, Ordering::Relaxed);
                             if kind == Kind::Sunnah {
+                                if intro_played {
+                                    intro_resume = Some((0, Duration::ZERO));
+                                }
                                 store_progress(&playlist, 0, Duration::ZERO);
                             }
                         } else {
@@ -483,11 +534,11 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                                     // queue.
                                     playlist.extend(paths);
                                     last_progress = Instant::now();
-                                    store_progress(
-                                        &playlist,
-                                        track_index,
-                                        position_base + last_position,
-                                    );
+                                    let (index, offset) = match intro_resume {
+                                        Some((index, offset)) => (index, offset),
+                                        None => (track_index, position_base + last_position),
+                                    };
+                                    store_progress(&playlist, index, offset);
                                 }
                             }
                         } else if let Ok(mut slot) = paused_sunnah().lock() {
@@ -513,13 +564,19 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                         PLAYING.store(false, Ordering::Relaxed);
                         ATHAN.store(false, Ordering::Relaxed);
                         clear_progress();
-                        if let Some((new_sink, index, base)) =
-                            start_resumed_sink(&mut _stream, &mut handle, &snapshot)
-                        {
+                        intro_resume = None;
+                        let intro = sunnah_intro_path();
+                        if let Some((new_sink, index, base, intro_played)) = start_resumed_sink(
+                            &mut _stream,
+                            &mut handle,
+                            &snapshot,
+                            intro.as_deref(),
+                        ) {
                             sink = Some(new_sink);
                             playlist = snapshot.paths;
                             track_index = index;
                             position_base = base;
+                            intro_resume = intro_played.then_some((index, base));
                             PLAYING.store(true, Ordering::Relaxed);
                             SUNNAH.store(true, Ordering::Relaxed);
                             store_progress(&playlist, track_index, position_base);
@@ -544,13 +601,19 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                         PLAYING.store(false, Ordering::Relaxed);
                         ATHAN.store(false, Ordering::Relaxed);
                         clear_progress();
-                        if let Some((new_sink, index, base)) =
-                            start_resumed_sink(&mut _stream, &mut handle, &snapshot)
-                        {
+                        intro_resume = None;
+                        let intro = sunnah_intro_path();
+                        if let Some((new_sink, index, base, intro_played)) = start_resumed_sink(
+                            &mut _stream,
+                            &mut handle,
+                            &snapshot,
+                            intro.as_deref(),
+                        ) {
                             sink = Some(new_sink);
                             playlist = snapshot.paths;
                             track_index = index;
                             position_base = base;
+                            intro_resume = intro_played.then_some((index, base));
                             PLAYING.store(true, Ordering::Relaxed);
                             SUNNAH.store(true, Ordering::Relaxed);
                             store_progress(&playlist, track_index, position_base);
@@ -564,6 +627,7 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                         }
                         SUNNAH.store(false, Ordering::Relaxed);
                         clear_progress();
+                        intro_resume = None;
                         let Some(new_sink) = open_sink(&mut _stream, &mut handle, volume) else {
                             PLAYING.store(false, Ordering::Relaxed);
                             continue;
@@ -601,6 +665,7 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                         playlist.clear();
                         track_index = 0;
                         position_base = Duration::ZERO;
+                        intro_resume = None;
                         // cpal keeps an idle ALSA stream polling its file
                         // descriptor.  Release the device together with the
                         // sink so a device that disappears while nothing is
@@ -621,18 +686,25 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                             Some(current) if current.empty() => finished = true,
                             Some(current) => {
                                 let position = current.get_pos();
-                                if position < last_position && track_index + 1 < playlist.len() {
-                                    // The source restarted: rodio is now
-                                    // playing the next file in the queue.
-                                    track_index += 1;
-                                    position_base = Duration::ZERO;
+                                if position < last_position {
+                                    if let Some((index, offset)) = intro_resume.take() {
+                                        // The intro ended: the surahs continue
+                                        // at the position saved for them.
+                                        track_index = index.min(playlist.len().saturating_sub(1));
+                                        position_base = offset;
+                                    } else if track_index + 1 < playlist.len() {
+                                        // The source restarted: rodio is now
+                                        // playing the next file in the queue.
+                                        track_index += 1;
+                                        position_base = Duration::ZERO;
+                                    }
                                 }
                                 if SUNNAH.load(Ordering::Relaxed) {
-                                    store_progress(
-                                        &playlist,
-                                        track_index,
-                                        position_base + position,
-                                    );
+                                    let (index, offset) = match intro_resume {
+                                        Some((index, offset)) => (index, offset),
+                                        None => (track_index, position_base + position),
+                                    };
+                                    store_progress(&playlist, index, offset);
                                 }
                                 if position != last_position {
                                     last_position = position;
@@ -662,6 +734,7 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                             playlist.clear();
                             track_index = 0;
                             position_base = Duration::ZERO;
+                            intro_resume = None;
                         } else if finished {
                             PLAYING.store(false, Ordering::Relaxed);
                             ATHAN.store(false, Ordering::Relaxed);
@@ -670,6 +743,7 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                             playlist.clear();
                             track_index = 0;
                             position_base = Duration::ZERO;
+                            intro_resume = None;
                             sink = None;
                             // Close the device when playback ends.  cpal's
                             // ALSA worker keeps polling even with an empty
@@ -944,4 +1018,20 @@ pub fn athan_for(_prayer_index: usize) -> &'static str {
 
 pub fn play_bismillah() {
     let _ = play("BISMILLAH", 0.7);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_sunnah_intro_is_present() {
+        let path = sunnah_intro_path().expect("bundled ISTIADHA-BISMILLAH.mp3");
+        assert!(path.is_file());
+        assert!(path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+            .starts_with(SUNNAH_INTRO));
+    }
 }

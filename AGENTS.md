@@ -123,7 +123,10 @@ release is broken, publish the next patch version.
 - **Sunnah readings never cover the adhan.** The scheduled readings live in
   `[[sunnah_items]]` in `config.toml` and are checked by `tick_at` with a
   five-minute grace window (they may recover a short sleep, never replay
-  hours later).  An adhan interrupts a reading; the audio worker remembers the
+  hours later).  Each reading starts with the bundled
+  `sunnah/ISTIADHA-BISMILLAH.mp3` once per event (and again when an interrupted
+  reading resumes); later appends to the same reading do not repeat it.  An
+  adhan interrupts a reading; the audio worker remembers the
   track and offset and the core resumes it after the prayer at
   `prayer + iqama + sunnah_resume_minutes`.  Tracks that become due while a
   reading plays are appended, never cut in.  The position is written to
