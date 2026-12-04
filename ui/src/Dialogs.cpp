@@ -1096,8 +1096,9 @@ PreferencesDialog::PreferencesDialog(void *core, QWidget *parent)
         tr("Play sunnah surahs automatically"), sunnahEnableBox);
     m_sunnahEnabled->setObjectName(QStringLiteral("SunnahEnabledCheck"));
     m_sunnahEnabled->setToolTip(
-        tr("Readings start at their prayer time plus the offset. The athan "
-           "always interrupts a reading; it continues after the prayer."));
+        tr("Readings marked “After confirm” start when you confirm the prayer "
+           "in the journal, plus their offset. The athan always interrupts a "
+           "reading; it continues after the prayer."));
     sunnahEnableLayout->addWidget(m_sunnahEnabled);
 
     auto *sunnahInfo = descriptionLabel(sunnahEnableBox);
@@ -1174,8 +1175,11 @@ PreferencesDialog::PreferencesDialog(void *core, QWidget *parent)
     auto *sunnahHint = descriptionLabel(sunnahEnableBox);
     sunnahHint->setText(
         tr("Times follow the prayer anchors, not fixed clock times, so the "
-           "schedule stays correct through the seasons. A reading missed by "
-           "more than five minutes is not replayed later."));
+           "schedule stays correct through the seasons. A reading marked "
+           "“After confirm” waits for the journal confirmation (the journal "
+           "must be enabled); if its offset would reach the next prayer, it "
+           "starts at once instead. A reading missed by more than five "
+           "minutes is not replayed later."));
     sunnahEnableLayout->addWidget(sunnahHint);
     sunnahLayout->addWidget(sunnahEnableBox);
 
@@ -1183,8 +1187,9 @@ PreferencesDialog::PreferencesDialog(void *core, QWidget *parent)
     m_sunnahGrid = new QGridLayout(sunnahScheduleBox);
     Ui::compactGrid(m_sunnahGrid);
     const QString sunnahHeaders[] = {
-        QString(), tr("Reading"), tr("Offset"), tr("Today"), tr("Files")};
-    for (int column = 0; column < 5; ++column) {
+        QString(), tr("Reading"), tr("After confirm"), tr("Offset"), tr("Today"),
+        tr("Files")};
+    for (int column = 0; column < 6; ++column) {
         if (sunnahHeaders[column].isEmpty()) {
             continue;
         }
@@ -1969,6 +1974,9 @@ QString PreferencesDialog::sunnahAnchorText(const QJsonObject &item) const {
     if (item.value(QStringLiteral("day")).toString() == QStringLiteral("friday")) {
         text += QStringLiteral(" · ") + tr("Friday");
     }
+    if (item.value(QStringLiteral("after_confirmation")).toBool(false)) {
+        text += QStringLiteral(" · ") + tr("after confirmation");
+    }
     return text;
 }
 
@@ -1993,6 +2001,9 @@ QString PreferencesDialog::sunnahTimeText(const QJsonObject &item,
     if (item.value(QStringLiteral("day")).toString() == QStringLiteral("friday")
         && !friday) {
         return tr("Friday only");
+    }
+    if (item.value(QStringLiteral("after_confirmation")).toBool(false)) {
+        return tr("After confirm");
     }
     const QJsonArray times = day.value(QStringLiteral("times")).toArray();
     if (index >= times.size()) {
@@ -2043,6 +2054,17 @@ void PreferencesDialog::addSunnahRow(const QJsonObject &item) {
     textLayout->addWidget(title);
     textLayout->addWidget(subtitle);
 
+    auto *afterConfirm = new QCheckBox(m_sunnahPage);
+    afterConfirm->setObjectName(QStringLiteral("SunnahAfterConfirm_") + id);
+    afterConfirm->setChecked(
+        item.value(QStringLiteral("after_confirmation")).toBool(false));
+    afterConfirm->setToolTip(
+        tr("Start this reading when you confirm the prayer in the journal, "
+           "counting the offset from that moment. A late prayer no longer "
+           "skips the surahs."));
+    afterConfirm->setAccessibleName(
+        tr("Start after confirming %1").arg(sunnahItemTitle(id)));
+
     auto *offset = new QSpinBox(m_sunnahPage);
     offset->setObjectName(QStringLiteral("SunnahOffset_") + id);
     offset->setRange(-180, 180);
@@ -2066,13 +2088,15 @@ void PreferencesDialog::addSunnahRow(const QJsonObject &item) {
 
     m_sunnahGrid->addWidget(check, row, 0, Qt::AlignTop);
     m_sunnahGrid->addWidget(text, row, 1);
-    m_sunnahGrid->addWidget(offset, row, 2, Qt::AlignTop);
-    m_sunnahGrid->addWidget(time, row, 3, Qt::AlignTop);
-    m_sunnahGrid->addWidget(filesRow, row, 4, Qt::AlignTop);
+    m_sunnahGrid->addWidget(afterConfirm, row, 2, Qt::AlignTop);
+    m_sunnahGrid->addWidget(offset, row, 3, Qt::AlignTop);
+    m_sunnahGrid->addWidget(time, row, 4, Qt::AlignTop);
+    m_sunnahGrid->addWidget(filesRow, row, 5, Qt::AlignTop);
 
     m_sunnahIds.append(id);
     m_sunnahData.append(item);
     m_sunnahCheck.append(check);
+    m_sunnahAfterConfirm.append(afterConfirm);
     m_sunnahOffset.append(offset);
     m_sunnahTime.append(time);
     m_sunnahFiles.append(files);
@@ -2082,6 +2106,8 @@ void PreferencesDialog::addSunnahRow(const QJsonObject &item) {
             [this, id] { previewSunnahItem(id); });
     connect(offset, &QSpinBox::valueChanged, this,
             [this](int) { updateSunnahTimes(); });
+    connect(afterConfirm, &QCheckBox::toggled, this,
+            [this](bool) { updateSunnahTimes(); });
 }
 
 void PreferencesDialog::previewSunnahItem(const QString &id) {
@@ -2124,6 +2150,7 @@ void PreferencesDialog::updateSunnahRows() {
     const bool on = m_sunnahEnabled->isChecked();
     for (int row = 0; row < m_sunnahIds.size(); ++row) {
         m_sunnahCheck[row]->setEnabled(on);
+        m_sunnahAfterConfirm[row]->setEnabled(on);
         m_sunnahOffset[row]->setEnabled(on);
         QStringList missing;
         const QJsonArray tracks =
@@ -2307,6 +2334,8 @@ void PreferencesDialog::populate(const QJsonObject &config) {
         m_sunnahData[row] = item;
         m_sunnahCheck[row]->setChecked(
             item.value(QStringLiteral("enabled")).toBool(true));
+        m_sunnahAfterConfirm[row]->setChecked(
+            item.value(QStringLiteral("after_confirmation")).toBool(false));
         m_sunnahOffset[row]->setValue(
             item.value(QStringLiteral("offset")).toInt());
         const QString subtitle = sunnahItemSubtitle(item);
@@ -2513,6 +2542,8 @@ bool PreferencesDialog::apply() {
     for (int row = 0; row < m_sunnahIds.size(); ++row) {
         QJsonObject item = m_sunnahData.value(row);
         item.insert(QStringLiteral("enabled"), m_sunnahCheck[row]->isChecked());
+        item.insert(QStringLiteral("after_confirmation"),
+                    m_sunnahAfterConfirm[row]->isChecked());
         item.insert(QStringLiteral("offset"), m_sunnahOffset[row]->value());
         sunnahItems.append(item);
     }

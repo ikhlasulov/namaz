@@ -103,14 +103,29 @@ restart without repeating, and a closed window stays silent.
 ## Sunnah readings
 
 `crates/core/src/sunnah.rs` owns the schedule.  Items live in `config.toml` as
-`[[sunnah_items]]` (id, enabled, anchor, offset in minutes, day and a list of
-`{ source = "surah:N", repeat }` tracks); `sunnah::default_items()` ships the
-presets and `migrate_config` appends presets that an older config does not
-know yet.  Anchors are the six computed prayer times, never fixed clock
-times, so the schedule follows the seasons.  `tick_at` checks the same
-yesterday/today/tomorrow loop as the adhan and uses a five-minute grace
-window: a reading missed during a short sleep still starts, a reading missed
-hours ago is not replayed.
+`[[sunnah_items]]` (id, enabled, anchor, offset in minutes, day,
+`after_confirmation` and a list of `{ source = "surah:N", repeat }` tracks);
+`sunnah::default_items()` ships the presets and `migrate_config` appends
+presets that an older config does not know yet.  Anchors are the six computed
+prayer times, never fixed clock times, so the schedule follows the seasons.
+`tick_at` checks the same yesterday/today/tomorrow loop as the adhan and uses
+a five-minute grace window: a reading missed during a short sleep still
+starts, a reading missed hours ago is not replayed.
+
+The five readings after the obligatory prayers use `after_confirmation = true`
+(`sunnah_schedule_version = 2`; older configs are migrated).  Their offset is
+counted from the moment the user presses Confirm in the journal, not from the
+adhan.  The tracker emits `PrayerTracker::prayerConfirmed` and the frontend
+calls `namaz_core_confirm_prayer`, so a prayer performed ten or forty minutes
+after the adhan still gets the surahs at the intended distance.  A negative
+offset behaves like zero.  If the offset would leave less than a minute before
+the next obligatory prayer (Fajr looks at Dhuhr, Ishaa at the next Fajr), the
+reading starts immediately after the confirmation instead of being swallowed
+by the next adhan.  Confirmation is only emitted for a manual confirm, never
+for an automatic confirmation at the end of the window.  The sleep and
+Friday-morning readings keep `after_confirmation = false`: going to bed is not
+a journal event.  A short normal-urgency notification announces a reading
+that starts.
 
 A reading never covers the adhan.  When an adhan is queued while a reading
 plays, the audio worker remembers the playlist, the current track and the

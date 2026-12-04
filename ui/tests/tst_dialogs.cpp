@@ -526,6 +526,10 @@ void DialogTest::preferencesSunnahSchedule() {
     auto *resume = dialog.findChild<QSpinBox *>(QStringLiteral("SunnahResumeSpin"));
     auto *fajr = dialog.findChild<QCheckBox *>(QStringLiteral("SunnahItem_fajr"));
     auto *sleep = dialog.findChild<QCheckBox *>(QStringLiteral("SunnahItem_sleep"));
+    auto *afterFajr =
+        dialog.findChild<QCheckBox *>(QStringLiteral("SunnahAfterConfirm_fajr"));
+    auto *afterSleep =
+        dialog.findChild<QCheckBox *>(QStringLiteral("SunnahAfterConfirm_sleep"));
     auto *offset = dialog.findChild<QSpinBox *>(QStringLiteral("SunnahOffset_fajr"));
     auto *cont = dialog.findChild<QCheckBox *>(QStringLiteral("SunnahContinueCheck"));
     auto *contMin = dialog.findChild<QSpinBox *>(
@@ -534,6 +538,8 @@ void DialogTest::preferencesSunnahSchedule() {
     QVERIFY(resume);
     QVERIFY(fajr);
     QVERIFY(sleep);
+    QVERIFY(afterFajr);
+    QVERIFY(afterSleep);
     QVERIFY(offset);
     QVERIFY(cont);
     QVERIFY(contMin);
@@ -541,6 +547,10 @@ void DialogTest::preferencesSunnahSchedule() {
     QVERIFY(master->isChecked());
     QVERIFY(fajr->isChecked());
     QVERIFY(sleep->isChecked());
+    // Post-prayer readings follow the journal confirmation; the sleep
+    // reading keeps its clock anchor.
+    QVERIFY(afterFajr->isChecked());
+    QVERIFY(!afterSleep->isChecked());
     QCOMPARE(resume->value(), 10);
     QCOMPARE(offset->value(), 12);
     QVERIFY(cont->isChecked());
@@ -559,6 +569,7 @@ void DialogTest::preferencesSunnahSchedule() {
 
     master->setChecked(false);
     QVERIFY(!fajr->isEnabled());
+    QVERIFY(!afterFajr->isEnabled());
     QVERIFY(!offset->isEnabled());
 
     auto *enableAll = dialog.findChild<QPushButton *>(QStringLiteral("SunnahEnableAll"));
@@ -568,6 +579,8 @@ void DialogTest::preferencesSunnahSchedule() {
     QVERIFY(sleep->isChecked());
     master->setChecked(true);
     offset->setValue(17);
+    // Unchecking the trigger must reach the config too.
+    afterFajr->setChecked(false);
     cont->setChecked(true);
     contMin->setValue(25);
 
@@ -597,6 +610,9 @@ void DialogTest::preferencesSunnahSchedule() {
     QCOMPARE(fajrItem.value(QStringLiteral("offset")).toInt(), 17);
     QVERIFY(fajrItem.value(QStringLiteral("enabled")).toBool());
     QVERIFY(sleepItem.value(QStringLiteral("enabled")).toBool());
+    // The checkbox in the row is what the config follows.
+    QCOMPARE(fajrItem.value(QStringLiteral("after_confirmation")).toBool(), false);
+    QCOMPARE(sleepItem.value(QStringLiteral("after_confirmation")).toBool(), false);
     // The core keeps the anchor and the track list that the UI only displays.
     QCOMPARE(fajrItem.value(QStringLiteral("anchor")).toString(),
              QStringLiteral("fajr"));

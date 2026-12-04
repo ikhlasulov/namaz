@@ -211,16 +211,23 @@ qint64 PrayerTracker::displayEpoch(const TrackerEntry &entry) {
     return entry.start;
 }
 
+int PrayerTracker::corePrayerIndex(int index) {
+    static const int coreIndices[PrayerIndex::Count] = {0, 2, 3, 4, 5, -1};
+    if (index < 0 || index >= PrayerIndex::Count) {
+        return -1;
+    }
+    return coreIndices[index];
+}
+
 unsigned int PrayerTracker::coreNotificationMask(const PrayerTracker &tracker,
                                                  bool globalNotifications) {
     if (!globalNotifications || !tracker.enabled()) {
         return 0;
     }
     // Tracker index -> core time index.  Witr has no core notification.
-    static const int coreIndices[PrayerIndex::Count] = {0, 2, 3, 4, 5, -1};
     unsigned int mask = 0;
     for (int index = 0; index < PrayerIndex::Count; ++index) {
-        const int core = coreIndices[index];
+        const int core = corePrayerIndex(index);
         if (core < 0) {
             continue;
         }
@@ -764,10 +771,16 @@ bool PrayerTracker::confirm(const QString &id) {
     if (!entry || !isConfirmable(*entry)) {
         return false;
     }
+    const qint64 at = nowEpoch();
     entry->status = QLatin1String(TrackerStatus::Confirmed);
-    entry->confirmedAt = isoFromEpoch(nowEpoch());
+    entry->confirmedAt = isoFromEpoch(at);
+    const QString prayer = entry->prayer;
+    const QDate date = entry->date;
     save();
     emitChanged();
+    // The sunnah schedule counts its offset from this moment.  Emitting after
+    // the save means a listener that reads the journal sees the confirmation.
+    emit prayerConfirmed(prayer, date, at);
     return true;
 }
 

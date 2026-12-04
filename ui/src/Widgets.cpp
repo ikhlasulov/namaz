@@ -245,6 +245,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             });
     connect(m_tracker, &PrayerTracker::changed, this,
             &MainWindow::syncTrackerMask);
+    connect(m_tracker, &PrayerTracker::prayerConfirmed, this,
+            [this](const QString &prayer, const QDate &date, qint64 at) {
+                const int coreIndex = PrayerTracker::corePrayerIndex(
+                    PrayerTracker::prayerIndex(prayer));
+                if (coreIndex < 0) {
+                    return;
+                }
+                const QByteArray iso = date.toString(Qt::ISODate).toUtf8();
+                namaz_core_confirm_prayer(m_core.handle(), coreIndex,
+                                          iso.constData(), at);
+            });
     m_tracker->ensureToday();
     syncTrackerMask();
 

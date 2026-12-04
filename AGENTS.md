@@ -133,9 +133,22 @@ release is broken, publish the next patch version.
   `sunnah-state.json` and resumed after a restart within
   `sunnah_continue_minutes`; the saved keys prevent duplicate appends, and the
   state is removed when the reading ends, is stopped or is disabled.  Guard
-  tests: `sunnah_reading_fires_at_its_offset_and_only_once`,
+  tests: `sunnah_reading_starts_after_the_journal_confirmation`,
   `sunnah_reading_rejects_a_stale_start`, `friday_items_run_only_on_friday`,
   `saved_reading_roundtrips_and_validates`.
+- **Post-prayer readings follow the journal confirmation.** The five readings
+  after Fajr, Dhuhr, Asr, Maghrib and Ishaa carry
+  `after_confirmation = true` (`sunnah_schedule_version = 2`; older configs
+  are migrated).  Their offset counts from the moment the user presses
+  Confirm, not from the adhan: `PrayerTracker::prayerConfirmed` calls
+  `namaz_core_confirm_prayer`, the core queues the moment in
+  `Core::sunnah_pending` and `process_pending_sunnah` starts it.  The queue is
+  runtime state.  If the offset would leave less than
+  `CONFIRM_MIN_LEAD_SECONDS` before the next prayer the reading starts at
+  once; a confirmation at or after the next prayer schedules nothing.  The
+  sleep and Friday-morning readings keep clock anchors.  Guard tests:
+  `late_confirmation_starts_immediately_before_the_next_prayer`,
+  `old_sunnah_configs_move_the_prayer_readings_to_confirmation`.
 - **Standard dialog buttons follow the interface language.** `main.cpp`
   installs the Namaz translation first and only then loads Qt's `qtbase`
   catalogue, searching the compiled-in path, `/usr/translations` (the Flatpak

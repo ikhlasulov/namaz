@@ -143,7 +143,9 @@ void TrackerTest::confirmIsOnlyAllowedInsideTheWindow() {
     QVERIFY(!isha.id.isEmpty());
     QCOMPARE(isha.status, QStringLiteral("pending"));
     QVERIFY(!tracker.isConfirmable(isha));
+    QSignalSpy confirmed(&tracker, &PrayerTracker::prayerConfirmed);
     QVERIFY(!tracker.confirm(isha.id));
+    QCOMPARE(confirmed.count(), 0);
 
     // Witr may only be confirmed after Ishaa, even though its reminder is at
     // the last third of the night.
@@ -155,6 +157,10 @@ void TrackerTest::confirmIsOnlyAllowedInsideTheWindow() {
     QVERIFY(tracker.isConfirmable(witr));
     QVERIFY(tracker.confirm(isha.id));
     QCOMPARE(tracker.entry(isha.id).status, QStringLiteral("confirmed"));
+    QCOMPARE(confirmed.count(), 1);
+    QCOMPARE(confirmed.first().at(0).toString(), isha.prayer);
+    QCOMPARE(confirmed.first().at(1).toDate(), isha.date);
+    QCOMPARE(confirmed.first().at(2).toLongLong(), now);
 
     // A missed Fajr can never be confirmed into the past.
     const TrackerEntry fajr = findEntry(tracker, day1(), QStringLiteral("fajr"));

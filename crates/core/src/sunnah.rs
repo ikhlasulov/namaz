@@ -14,6 +14,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 
+use chrono::{Duration as ChronoDuration, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 
 pub const DAY_ANY: &str = "any";
@@ -77,6 +78,11 @@ pub struct SunnahItem {
     /// Minutes from the prayer time; may be negative.
     pub offset: i32,
     pub day: String,
+    /// Start the offset from the moment the user confirms the prayer in the
+    /// journal instead of from the computed prayer time.  This is what makes
+    /// the reading follow a prayer that was performed late but still inside
+    /// its window.
+    pub after_confirmation: bool,
     pub tracks: Vec<SunnahTrack>,
 }
 
@@ -90,6 +96,7 @@ impl Default for SunnahItem {
             anchor: "fajr".to_string(),
             offset: 0,
             day: DAY_ANY.to_string(),
+            after_confirmation: false,
             tracks: Vec::new(),
         }
     }
@@ -102,13 +109,21 @@ fn track(source: &str, repeat: u32) -> SunnahTrack {
     }
 }
 
-fn item(id: &str, anchor: &str, offset: i32, day: &str, tracks: Vec<SunnahTrack>) -> SunnahItem {
+fn item(
+    id: &str,
+    anchor: &str,
+    offset: i32,
+    day: &str,
+    after_confirmation: bool,
+    tracks: Vec<SunnahTrack>,
+) -> SunnahItem {
     SunnahItem {
         id: id.to_string(),
         enabled: true,
         anchor: anchor.to_string(),
         offset,
         day: day.to_string(),
+        after_confirmation,
         tracks,
     }
 }
@@ -127,25 +142,39 @@ fn protective_surahs(repeat: u32) -> Vec<SunnahTrack> {
 /// controlled by the master switch and by the folder the user selects.
 pub fn default_items() -> Vec<SunnahItem> {
     vec![
-        item("fajr", "fajr", 12, DAY_ANY, protective_surahs(3)),
+        // The readings after an obligatory prayer start from the journal
+        // confirmation, not from the adhan.  A user who prays ten or forty
+        // minutes after the adhan still gets the surahs at the intended
+        // distance from the prayer.
+        item("fajr", "fajr", 12, DAY_ANY, true, protective_surahs(3)),
         item(
             "fajr_friday",
             "fajr",
             20,
             DAY_FRIDAY,
+            true,
             vec![track("surah:32", 1), track("surah:76", 1)],
         ),
-        item("dhuhr", "dhuhr", 10, DAY_ANY, protective_surahs(1)),
-        item("asr", "asr", 10, DAY_ANY, protective_surahs(1)),
-        item("maghrib", "maghrib", 12, DAY_ANY, protective_surahs(3)),
-        item("ishaa", "ishaa", 12, DAY_ANY, protective_surahs(1)),
+        item("dhuhr", "dhuhr", 10, DAY_ANY, true, protective_surahs(1)),
+        item("asr", "asr", 10, DAY_ANY, true, protective_surahs(1)),
+        item(
+            "maghrib",
+            "maghrib",
+            12,
+            DAY_ANY,
+            true,
+            protective_surahs(3),
+        ),
+        item("ishaa", "ishaa", 12, DAY_ANY, true, protective_surahs(1)),
         // Recited before sleep.  Enabled, but the reading is the user's own
-        // decision; the app only offers the audio.
+        // decision; the app only offers the audio.  It keeps a clock anchor:
+        // the time of going to bed is not a journal confirmation.
         item(
             "sleep",
             "ishaa",
             90,
             DAY_ANY,
+            false,
             vec![track("surah:67", 1), track("surah:32", 1)],
         ),
         // Fixed anchor (not a flexible window): one predictable moment, the
@@ -155,6 +184,7 @@ pub fn default_items() -> Vec<SunnahItem> {
             "fajr",
             30,
             DAY_FRIDAY,
+            false,
             vec![track("surah:18", 1)],
         ),
     ]
@@ -199,6 +229,10 @@ pub fn sanitize(items: Vec<SunnahItem>) -> Vec<SunnahItem> {
         }
         if anchor_index(&item.anchor).is_none() {
             item.anchor = "fajr".to_string();
+        }
+        // Sunrise has no confirmation in the journal.
+        if item.anchor == "shuruq" {
+            item.after_confirmation = false;
         }
         if item.day != DAY_ANY && item.day != DAY_FRIDAY {
             item.day = DAY_ANY.to_string();
@@ -292,6 +326,39 @@ pub fn expand(tracks: &[SunnahTrack]) -> Expanded {
 /// `after` leaves the prayer itself time to finish.  Both are minutes.
 pub fn resume_seconds(prayer_seconds: i64, iqama: i32, after: i32) -> i64 {
     prayer_seconds + (iqama.max(0) as i64 + after.max(0) as i64) * 60
+}
+
+/// A reading must start at least this long before the next prayer to keep the
+/// offset.  Otherwise it starts immediately after the confirmation: a prayer
+/// performed near the end of its window must not swallow the recitation.
+pub const CONFIRM_MIN_LEAD_SECONDS: i64 = 60;
+
+/// Moment of a confirmation-anchored reading.
+///
+/// `confirmed_at` is when the user confirmed the prayer, `offset` is the item
+/// offset in minutes and `next_prayer_at` is the beginning of the next
+/// obligatory prayer (or `None` when the times are unavailable at this
+/// latitude).  A negative offset cannot move the reading before the prayer,
+/// so it behaves like zero.
+pub fn after_confirmation_at(
+    confirmed_at: NaiveDateTime,
+    offset: i32,
+    next_prayer_at: Option<NaiveDateTime>,
+) -> Option<NaiveDateTime> {
+    if next_prayer_at
+        .map(|next| confirmed_at >= next)
+        .unwrap_or(false)
+    {
+        return None;
+    }
+    let offset = offset.max(0) as i64;
+    let candidate = confirmed_at + ChronoDuration::seconds(offset * 60);
+    match next_prayer_at {
+        Some(next) if next - candidate < ChronoDuration::seconds(CONFIRM_MIN_LEAD_SECONDS) => {
+            Some(confirmed_at)
+        }
+        _ => Some(candidate),
+    }
 }
 
 /// Position of a reading that can be continued after a restart.
@@ -433,6 +500,29 @@ mod tests {
         assert_eq!(fajr.offset, 12);
         assert_eq!(fajr.tracks.len(), 3);
         assert!(fajr.tracks.iter().all(|track| track.repeat == 3));
+        // The five post-prayer readings follow the journal confirmation; the
+        // sleep and Friday-morning readings keep their clock anchors.
+        assert!(fajr.after_confirmation);
+        for id in ["fajr_friday", "dhuhr", "asr", "maghrib", "ishaa"] {
+            assert!(
+                items
+                    .iter()
+                    .find(|item| item.id == id)
+                    .unwrap()
+                    .after_confirmation,
+                "{id} should follow the confirmation"
+            );
+        }
+        for id in ["sleep", "friday_kahf"] {
+            assert!(
+                !items
+                    .iter()
+                    .find(|item| item.id == id)
+                    .unwrap()
+                    .after_confirmation,
+                "{id} should keep its clock anchor"
+            );
+        }
     }
 
     #[test]
@@ -456,6 +546,7 @@ mod tests {
                 anchor: "noon".into(),
                 offset: 9999,
                 day: "Tuesday".into(),
+                after_confirmation: true,
                 tracks: vec![
                     track("surah:112", 99),
                     track("surah:999", 1),
@@ -582,5 +673,52 @@ mod tests {
         assert_eq!(resume_seconds(12 * 3600, 20, 10), 12 * 3600 + 1800);
         // A negative value (manual config edit) behaves like zero.
         assert_eq!(resume_seconds(0, -5, -5), 0);
+    }
+
+    fn moment(hour: u32, minute: u32) -> NaiveDateTime {
+        chrono::NaiveDate::from_ymd_opt(2026, 11, 8)
+            .unwrap()
+            .and_hms_opt(hour, minute, 0)
+            .unwrap()
+    }
+
+    #[test]
+    fn confirmation_anchor_counts_from_the_confirmation() {
+        let confirmed = moment(13, 0);
+        let next = Some(moment(15, 0));
+        assert_eq!(
+            after_confirmation_at(confirmed, 12, next),
+            Some(moment(13, 12))
+        );
+        // A negative offset cannot start before the prayer.
+        assert_eq!(after_confirmation_at(confirmed, -30, next), Some(confirmed));
+    }
+
+    #[test]
+    fn confirmation_anchor_compresses_a_late_offset() {
+        // Confirmed ten minutes before the next prayer: a twelve-minute
+        // offset would cross the adhan, so the reading starts at once.
+        let confirmed = moment(14, 50);
+        let next = Some(moment(15, 0));
+        assert_eq!(after_confirmation_at(confirmed, 12, next), Some(confirmed));
+        // A reading with less than a minute of lead also starts at once
+        // instead of being swallowed by the next adhan.
+        assert_eq!(
+            after_confirmation_at(moment(14, 59), 1, next),
+            Some(moment(14, 59))
+        );
+    }
+
+    #[test]
+    fn confirmation_anchor_rejects_a_confirmation_after_the_next_prayer() {
+        assert_eq!(
+            after_confirmation_at(moment(15, 1), 0, Some(moment(15, 0))),
+            None
+        );
+        // Without computed times there is nothing to clamp against.
+        assert_eq!(
+            after_confirmation_at(moment(15, 1), 0, None),
+            Some(moment(15, 1))
+        );
     }
 }

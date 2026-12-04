@@ -30,6 +30,8 @@ void namaz_core_go_today(void *core);
 void namaz_core_set_date(void *core, const char *iso_date);
 void namaz_core_set_view(void *core, int view);
 void namaz_core_set_tracker_mask(void *core, unsigned int mask);
+void namaz_core_confirm_prayer(void *core, int index, const char *iso_date,
+                               long long confirmed_epoch);
 
 void namaz_core_set_location(void *core, double latitude, double longitude,
                               double timezone, const char *city);

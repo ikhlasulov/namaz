@@ -195,6 +195,7 @@ private:
     QList<QString> m_sunnahIds;
     QList<QJsonObject> m_sunnahData;
     QList<QCheckBox *> m_sunnahCheck;
+    QList<QCheckBox *> m_sunnahAfterConfirm;
     QList<QSpinBox *> m_sunnahOffset;
     QList<QLabel *> m_sunnahTime;
     QList<QLabel *> m_sunnahFiles;

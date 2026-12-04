@@ -4,6 +4,19 @@ All notable changes to Namaz are documented here.  The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-05
+
+### Changed
+
+- The sunnah readings after Fajr, Dhuhr, Asr, Maghrib and Ishaa now start
+  from the moment the prayer is confirmed in the journal instead of the adhan
+  time.  A prayer performed ten or forty minutes late no longer loses its
+  surahs.  The offset is still respected, but when it would reach the next
+  prayer the reading starts immediately after the confirmation.  Existing
+  configurations are migrated automatically; the sleep and Friday-morning
+  readings keep their clock anchors.
+- The start of a sunnah reading is announced with a normal notification.
+
 ## [1.3.0] - 2026-12-04
 
 ### Added

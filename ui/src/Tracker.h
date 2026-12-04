@@ -128,6 +128,9 @@ public:
     // time indices (Fajr 0, Dhuhr 2, Asr 3, Maghrib 4, Ishaa 5).
     static unsigned int coreNotificationMask(const PrayerTracker &tracker,
                                              bool globalNotifications);
+    // Tracker index -> core time index.  Witr has no core prayer and returns
+    // -1; the core uses the same mapping for athan, reminders and iqama.
+    static int corePrayerIndex(int index);
 
     void setStoragePath(const QString &path);
     QString storagePath() const { return m_path; }
@@ -197,6 +200,10 @@ public:
 signals:
     // Emitted when records or counters changed in a way the UI must redraw.
     void changed();
+    // Emitted after a manual confirmation, so the core can start the sunnah
+    // reading whose offset is counted from this moment.  Auto-confirmation at
+    // the end of the window does not emit it: the next prayer is already due.
+    void prayerConfirmed(const QString &prayer, const QDate &date, qint64 at);
     // Emitted at most once per day when the qada debt reaches the threshold
     // set by `qada_reminder` (0 disables the reminder).
     void qadaDue(int index, qint64 debt);
