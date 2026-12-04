@@ -4,6 +4,15 @@ All notable changes to Namaz are documented here.  The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-05
+
+### Changed
+
+- The Friday Al-Kahf reading now starts 30 minutes after Dhuhr instead of
+  Fajr, because the Friday morning is usually spent asleep.  Existing
+  configurations are migrated automatically unless a different anchor was
+  chosen.
+
 ## [1.4.0] - 2026-12-05
 
 ### Changed

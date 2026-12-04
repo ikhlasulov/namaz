@@ -146,9 +146,13 @@ release is broken, publish the next patch version.
   runtime state.  If the offset would leave less than
   `CONFIRM_MIN_LEAD_SECONDS` before the next prayer the reading starts at
   once; a confirmation at or after the next prayer schedules nothing.  The
-  sleep and Friday-morning readings keep clock anchors.  Guard tests:
+  sleep and Friday readings keep clock anchors: Al-Kahf is anchored to Dhuhr
+  (30 minutes after the Friday prayer), not Fajr, because the Friday morning
+  is usually spent asleep (`sunnah_schedule_version = 3` migrates the old
+  anchor unless the user chose another one).  Guard tests:
   `late_confirmation_starts_immediately_before_the_next_prayer`,
-  `old_sunnah_configs_move_the_prayer_readings_to_confirmation`.
+  `old_sunnah_configs_move_the_prayer_readings_to_confirmation`,
+  `a_custom_friday_anchor_is_not_migrated`, `friday_kahf_starts_after_dhuhr`.
 - **Standard dialog buttons follow the interface language.** `main.cpp`
   installs the Namaz translation first and only then loads Qt's `qtbase`
   catalogue, searching the compiled-in path, `/usr/translations` (the Flatpak

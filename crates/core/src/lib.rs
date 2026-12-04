@@ -136,7 +136,8 @@ pub struct Config {
     /// How long after the last heartbeat a saved reading may be resumed.
     pub sunnah_continue_minutes: i32,
     /// Schema version of the sunnah schedule.  Version 2 moved the readings
-    /// after the obligatory prayers to the journal confirmation time.
+    /// after the obligatory prayers to the journal confirmation time; version
+    /// 3 moved the Friday Al-Kahf reading from Fajr to Dhuhr.
     pub sunnah_schedule_version: u32,
     pub sunnah_items: Vec<sunnah::SunnahItem>,
 }
@@ -221,7 +222,7 @@ impl Default for Config {
             sunnah_resume_minutes: 10,
             sunnah_continue_after_restart: true,
             sunnah_continue_minutes: 60,
-            sunnah_schedule_version: 2,
+            sunnah_schedule_version: 3,
             sunnah_items: sunnah::default_items(),
         }
     }
@@ -303,6 +304,17 @@ fn migrate_config(cfg: &mut Config) {
             }
         }
         cfg.sunnah_schedule_version = 2;
+    }
+    // Version 3 moved the Friday Al-Kahf reading from Fajr to Dhuhr: the
+    // Friday morning is usually spent asleep.  Only the untouched preset is
+    // moved; an anchor the user chose is left alone.
+    if cfg.sunnah_schedule_version < 3 {
+        for item in &mut cfg.sunnah_items {
+            if item.id == "friday_kahf" && item.anchor == "fajr" {
+                item.anchor = "dhuhr".to_string();
+            }
+        }
+        cfg.sunnah_schedule_version = 3;
     }
     cfg.sunnah_items = sunnah::sanitize(std::mem::take(&mut cfg.sunnah_items));
     cfg.sunnah_resume_minutes = cfg.sunnah_resume_minutes.clamp(0, 180);
@@ -3929,6 +3941,30 @@ mod tests {
     }
 
     #[test]
+    fn friday_kahf_starts_after_dhuhr() {
+        let friday = NaiveDate::from_ymd_opt(2026, 11, 6).unwrap();
+        let (mut core, fajr, offset) = sunnah_test_core(friday);
+        let times = get_prayer_times(
+            &location(&core.cfg, friday),
+            &method(&core.cfg),
+            &Date::new(friday.year(), friday.month() as i32, friday.day() as i32),
+        );
+        let dhuhr = times[2].seconds_of_day().unwrap() as i64;
+
+        // The old Fajr anchor no longer starts the reading.
+        assert!(!has_sunnah_event(
+            &core.tick_at(at_seconds(offset, friday, fajr + 30 * 60 + 1)),
+            "friday_kahf"
+        ));
+
+        let (mut core, _, _) = sunnah_test_core(friday);
+        assert!(has_sunnah_event(
+            &core.tick_at(at_seconds(offset, friday, dhuhr + 30 * 60 + 1)),
+            "friday_kahf"
+        ));
+    }
+
+    #[test]
     fn sunnah_schedule_survives_the_config_roundtrip() {
         let dir = std::env::temp_dir().join(format!(
             "namaz-sunnah-config-{}-{}",
@@ -3971,8 +4007,14 @@ mod tests {
         for item in &mut cfg.sunnah_items {
             item.after_confirmation = false;
         }
+        // The old preset anchored Al-Kahf to Fajr.
+        for item in &mut cfg.sunnah_items {
+            if item.id == "friday_kahf" {
+                item.anchor = "fajr".to_string();
+            }
+        }
         migrate_config(&mut cfg);
-        assert_eq!(cfg.sunnah_schedule_version, 2);
+        assert_eq!(cfg.sunnah_schedule_version, 3);
         for item in &cfg.sunnah_items {
             let post_prayer = matches!(
                 item.id.as_str(),
@@ -3983,6 +4025,28 @@ mod tests {
                 "unexpected trigger for {}",
                 item.id
             );
+            if item.id == "friday_kahf" {
+                assert_eq!(item.anchor, "dhuhr", "Al-Kahf should follow Dhuhr");
+            }
         }
+    }
+
+    #[test]
+    fn a_custom_friday_anchor_is_not_migrated() {
+        let mut cfg = Config::default();
+        cfg.sunnah_schedule_version = 2;
+        for item in &mut cfg.sunnah_items {
+            if item.id == "friday_kahf" {
+                item.anchor = "asr".to_string();
+            }
+        }
+        migrate_config(&mut cfg);
+        assert_eq!(cfg.sunnah_schedule_version, 3);
+        let kahf = cfg
+            .sunnah_items
+            .iter()
+            .find(|item| item.id == "friday_kahf")
+            .unwrap();
+        assert_eq!(kahf.anchor, "asr");
     }
 }

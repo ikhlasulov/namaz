@@ -113,7 +113,7 @@ a five-minute grace window: a reading missed during a short sleep still
 starts, a reading missed hours ago is not replayed.
 
 The five readings after the obligatory prayers use `after_confirmation = true`
-(`sunnah_schedule_version = 2`; older configs are migrated).  Their offset is
+(introduced in schedule version 2; older configs are migrated).  Their offset is
 counted from the moment the user presses Confirm in the journal, not from the
 adhan.  The tracker emits `PrayerTracker::prayerConfirmed` and the frontend
 calls `namaz_core_confirm_prayer`, so a prayer performed ten or forty minutes
@@ -122,10 +122,13 @@ offset behaves like zero.  If the offset would leave less than a minute before
 the next obligatory prayer (Fajr looks at Dhuhr, Ishaa at the next Fajr), the
 reading starts immediately after the confirmation instead of being swallowed
 by the next adhan.  Confirmation is only emitted for a manual confirm, never
-for an automatic confirmation at the end of the window.  The sleep and
-Friday-morning readings keep `after_confirmation = false`: going to bed is not
-a journal event.  A short normal-urgency notification announces a reading
-that starts.
+for an automatic confirmation at the end of the window.  The sleep and Friday
+Al-Kahf readings keep `after_confirmation = false`: going to bed is not a
+journal event, and Al-Kahf is a daytime reading.  Al-Kahf is anchored to Dhuhr
+(30 minutes after the Friday prayer), not to Fajr, because the Friday morning
+is usually spent asleep; `sunnah_schedule_version = 3` migrates the old
+anchor unless the user chose a different one.  A short normal-urgency
+notification announces a reading that starts.
 
 A reading never covers the adhan.  When an adhan is queued while a reading
 plays, the audio worker remembers the playlist, the current track and the

@@ -177,11 +177,12 @@ pub fn default_items() -> Vec<SunnahItem> {
             false,
             vec![track("surah:67", 1), track("surah:32", 1)],
         ),
-        // Fixed anchor (not a flexible window): one predictable moment, the
-        // remaining Friday morning belongs to the user.
+        // Fixed anchor (not a flexible window): one predictable moment after
+        // the Friday prayer.  The Friday morning is usually spent asleep, so
+        // the reading follows Dhuhr, not Fajr.
         item(
             "friday_kahf",
-            "fajr",
+            "dhuhr",
             30,
             DAY_FRIDAY,
             false,
@@ -501,7 +502,7 @@ mod tests {
         assert_eq!(fajr.tracks.len(), 3);
         assert!(fajr.tracks.iter().all(|track| track.repeat == 3));
         // The five post-prayer readings follow the journal confirmation; the
-        // sleep and Friday-morning readings keep their clock anchors.
+        // sleep and Friday readings keep their clock anchors.
         assert!(fajr.after_confirmation);
         for id in ["fajr_friday", "dhuhr", "asr", "maghrib", "ishaa"] {
             assert!(
@@ -523,6 +524,10 @@ mod tests {
                 "{id} should keep its clock anchor"
             );
         }
+        // Al-Kahf follows the Friday prayer, not the early morning.
+        let kahf = items.iter().find(|item| item.id == "friday_kahf").unwrap();
+        assert_eq!(kahf.anchor, "dhuhr");
+        assert_eq!(kahf.offset, 30);
     }
 
     #[test]
