@@ -4,6 +4,16 @@ All notable changes to Namaz are documented here.  The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.5.1] - 2026-12-05
+
+### Changed
+
+- The bundled recordings are loudness-normalized to the same integrated level
+  (about -14 LUFS), so switching between the adhan, the short surahs and the
+  sunnah readings no longer jumps in volume.  The isti'adha/Bismillah intro
+  also ends with a short echo tail, which makes the transition into the
+  following surah smooth instead of abrupt.
+
 ## [1.5.0] - 2026-12-05
 
 ### Changed

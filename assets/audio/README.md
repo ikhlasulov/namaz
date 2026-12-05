@@ -19,6 +19,11 @@ Namaz ships a small audio set:
 The recordings are freely available and may be used by anyone; the reciters
 did not state a licence.  See [`audio.LICENSE`](audio.LICENSE).
 
+All bundled files are loudness-normalized to the same integrated level
+(about -14 LUFS) and never clip, so the adhan, the short surahs and the sunnah
+readings play at a comparable volume.  The isti'adha/Bismillah intro ends with
+a short echo tail, so the following surah starts without an abrupt cut.
+
 The `sunnah` set covers every surah used by the automatic reading schedule and
 is part of the package, exactly like the adhan.  Users can add their own
 adhan, dua, iqama and Quran recordings in **Preferences → Audio**, but the
