@@ -78,6 +78,11 @@
   </screenshots>
 
   <releases>
+    <release version="1.5.2" date="2026-12-05">
+      <description>
+        <p>See CHANGELOG.md for the full list of changes.</p>
+      </description>
+    </release>
     <release version="1.5.1" date="2026-12-05">
       <description>
         <p>See CHANGELOG.md for the full list of changes.</p>
