@@ -36,6 +36,15 @@ use rodio::{Decoder, OutputStream, OutputStreamHandle, Sink, Source};
 /// device.
 const STALL_TIMEOUT: Duration = Duration::from_secs(3);
 
+/// Unit tests must never touch the real output device: a test run would
+/// otherwise play long surahs, and the result would depend on the machine's
+/// speakers.  The queue functions still report success so the scheduling
+/// logic is exercised without producing sound.
+#[cfg(test)]
+const REAL_AUDIO: bool = false;
+#[cfg(not(test))]
+const REAL_AUDIO: bool = true;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     /// Preview, startup sound, reminder: anything that is not an adhan and is
@@ -122,6 +131,21 @@ fn clear_progress() {
     if let Ok(mut slot) = progress_slot().lock() {
         *slot = None;
     }
+}
+
+/// Position to save for the restart state.
+///
+/// While the intro plays, `intro_resume` holds the first surah and its offset;
+/// using it keeps the saved position at the start of the recitation even
+/// though the intro itself is several seconds in.  Without the intro the
+/// current track and its absolute offset are saved.
+fn saved_position(
+    intro_resume: Option<(usize, Duration)>,
+    track_index: usize,
+    position_base: Duration,
+    position: Duration,
+) -> (usize, Duration) {
+    intro_resume.unwrap_or((track_index, position_base + position))
 }
 
 /// Position of the reading that is playing right now.
@@ -327,24 +351,65 @@ fn open_sink(
     Some(sink)
 }
 
+/// Append every readable file to `sink` and report which entries were
+/// queued, so a caller can tell whether the first entry (the intro) actually
+/// started.  A file that cannot be opened or decoded is skipped without
+/// silencing the rest of the playlist.
+fn append_tracks_reporting(sink: &Sink, paths: &[PathBuf]) -> (usize, Vec<bool>) {
+    let mut appended = 0;
+    let mut queued = Vec::with_capacity(paths.len());
+    for path in paths {
+        let success = match File::open(path) {
+            Ok(file) => match Decoder::new(BufReader::new(file)) {
+                Ok(source) => {
+                    sink.append(source);
+                    appended += 1;
+                    true
+                }
+                Err(err) => {
+                    eprintln!("audio decode {}: {err}", path.display());
+                    false
+                }
+            },
+            Err(_) => false,
+        };
+        queued.push(success);
+    }
+    (appended, queued)
+}
+
 /// Append every readable file to `sink` and return how many were queued.
 fn append_tracks(sink: &Sink, paths: &[PathBuf]) -> usize {
-    let mut appended = 0;
-    for path in paths {
-        let Ok(file) = File::open(path) else {
-            continue;
-        };
-        match Decoder::new(BufReader::new(file)) {
-            Ok(source) => {
-                sink.append(source);
-                appended += 1;
-            }
-            Err(err) => {
-                eprintln!("audio decode {}: {err}", path.display());
-            }
-        }
+    append_tracks_reporting(sink, paths).0
+}
+
+/// Files appended for a fresh sunnah reading: the isti'adha/Bismillah intro
+/// (when present) followed by the surahs.
+///
+/// A fresh reading is the only moment the intro is added.  Appending another
+/// item to a reading that is already playing must not repeat it, and a new
+/// item after the first never starts with a second intro.
+fn fresh_reading_queue(paths: &[PathBuf], intro: Option<&Path>) -> Vec<PathBuf> {
+    let mut queue = Vec::with_capacity(paths.len() + usize::from(intro.is_some()));
+    if let Some(intro) = intro {
+        queue.push(intro.to_path_buf());
     }
-    appended
+    queue.extend_from_slice(paths);
+    queue
+}
+
+/// Files appended when a paused reading continues: the intro first, then the
+/// remaining tracks starting at the saved index.  The intro therefore opens
+/// the continuation as well, while the saved surah position stays untouched.
+fn resume_reading_queue(snapshot: &PausedSunnah, intro: Option<&Path>) -> Vec<PathBuf> {
+    let mut queue = Vec::with_capacity(
+        snapshot.paths.len().saturating_sub(snapshot.index) + usize::from(intro.is_some()),
+    );
+    if let Some(intro) = intro {
+        queue.push(intro.to_path_buf());
+    }
+    queue.extend(snapshot.paths.iter().skip(snapshot.index).cloned());
+    queue
 }
 
 /// Build a sink that continues `snapshot` at its saved track and offset.
@@ -363,17 +428,16 @@ fn start_resumed_sink(
 ) -> Option<(Sink, usize, Duration, bool)> {
     let volume = VOLUME.load(Ordering::Relaxed) as f32 / 100.0;
     let sink = open_sink(stream, handle, volume)?;
-    let intro_played = intro
-        .map(|path| {
-            let tracks = [path.to_path_buf()];
-            append_tracks(&sink, &tracks) > 0
-        })
-        .unwrap_or(false);
+    let queue = resume_reading_queue(snapshot, intro);
+    let intro_count = usize::from(intro.is_some());
+    let (_, queued) = append_tracks_reporting(&sink, &queue[..intro_count]);
+    let intro_played = intro_count == 1 && queued.first().copied().unwrap_or(false);
     let mut first = true;
     let mut resumed = false;
     let mut new_index = snapshot.index;
     let mut base = Duration::ZERO;
-    for (index, path) in snapshot.paths.iter().enumerate().skip(snapshot.index) {
+    for (position, path) in queue.iter().enumerate().skip(intro_count) {
+        let index = snapshot.index + (position - intro_count);
         let Ok(file) = File::open(path) else {
             continue;
         };
@@ -492,17 +556,20 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                         };
                         // The intro introduces a fresh group of surahs and is
                         // never prepended to later appends.
-                        let intro_played = if kind == Kind::Sunnah {
+                        let intro = if kind == Kind::Sunnah {
                             sunnah_intro_path()
-                                .map(|path| {
-                                    let tracks = [path];
-                                    append_tracks(&new_sink, &tracks) > 0
-                                })
-                                .unwrap_or(false)
                         } else {
-                            false
+                            None
                         };
-                        let appended = append_tracks(&new_sink, &paths);
+                        let queue = fresh_reading_queue(&paths, intro.as_deref());
+                        let intro_count = usize::from(intro.is_some());
+                        let (_, queued) = append_tracks_reporting(&new_sink, &queue);
+                        let intro_played =
+                            intro_count == 1 && queued.first().copied().unwrap_or(false);
+                        // Only the surahs count as a started reading: an
+                        // intro that plays while every surah failed must not
+                        // leave a silent reading behind.
+                        let appended = queued.iter().skip(intro_count).filter(|ok| **ok).count();
                         if appended > 0 {
                             sink = Some(new_sink);
                             playlist = paths;
@@ -534,10 +601,12 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                                     // queue.
                                     playlist.extend(paths);
                                     last_progress = Instant::now();
-                                    let (index, offset) = match intro_resume {
-                                        Some((index, offset)) => (index, offset),
-                                        None => (track_index, position_base + last_position),
-                                    };
+                                    let (index, offset) = saved_position(
+                                        intro_resume,
+                                        track_index,
+                                        position_base,
+                                        last_position,
+                                    );
                                     store_progress(&playlist, index, offset);
                                 }
                             }
@@ -700,10 +769,12 @@ fn sender() -> &'static Mutex<Sender<Command>> {
                                     }
                                 }
                                 if SUNNAH.load(Ordering::Relaxed) {
-                                    let (index, offset) = match intro_resume {
-                                        Some((index, offset)) => (index, offset),
-                                        None => (track_index, position_base + position),
-                                    };
+                                    let (index, offset) = saved_position(
+                                        intro_resume,
+                                        track_index,
+                                        position_base,
+                                        position,
+                                    );
                                     store_progress(&playlist, index, offset);
                                 }
                                 if position != last_position {
@@ -775,6 +846,11 @@ fn volume_factor(volume: f32) -> f32 {
 fn play_paths(paths: Vec<PathBuf>, volume: f32, kind: Kind) -> bool {
     if paths.is_empty() {
         return false;
+    }
+    if !REAL_AUDIO {
+        // Test build: accept the queue without opening a device.
+        let _ = (paths, volume, kind);
+        return true;
     }
     let is_athan = kind == Kind::Athan;
     match sender().lock() {
@@ -864,6 +940,9 @@ pub fn resume_saved_sunnah(paths: &[PathBuf], index: usize, offset: Duration) ->
     if paths.is_empty() {
         return false;
     }
+    if !REAL_AUDIO {
+        return true;
+    }
     match sender().lock() {
         Ok(tx) => tx
             .send(Command::ResumeAt(paths.to_vec(), index, offset))
@@ -893,6 +972,9 @@ pub fn has_paused_sunnah() -> bool {
 pub fn ping() -> bool {
     if PLAYING.load(Ordering::Relaxed) {
         return false;
+    }
+    if !REAL_AUDIO {
+        return true;
     }
     let volume = (VOLUME.load(Ordering::Relaxed) as f32 / 100.0 * 0.6).clamp(0.0, 2.0);
     match sender().lock() {
@@ -1024,8 +1106,20 @@ pub fn play_bismillah() {
 mod tests {
     use super::*;
 
+    fn intro() -> PathBuf {
+        PathBuf::from("/sunnah/ISTIADHA-BISMILLAH.mp3")
+    }
+
+    fn surahs() -> Vec<PathBuf> {
+        vec![
+            PathBuf::from("/sunnah/SURAH_112.mp3"),
+            PathBuf::from("/sunnah/SURAH_113.mp3"),
+            PathBuf::from("/sunnah/SURAH_114.mp3"),
+        ]
+    }
+
     #[test]
-    fn bundled_sunnah_intro_is_present() {
+    fn bundled_sunnah_intro_is_present_and_decodable() {
         let path = sunnah_intro_path().expect("bundled ISTIADHA-BISMILLAH.mp3");
         assert!(path.is_file());
         assert!(path
@@ -1033,5 +1127,107 @@ mod tests {
             .and_then(|name| name.to_str())
             .unwrap_or_default()
             .starts_with(SUNNAH_INTRO));
+
+        // The recording must still be a real audio file, not an empty or
+        // truncated placeholder that would make the intro disappear silently.
+        let file = File::open(&path).expect("open the intro");
+        let source = Decoder::new(BufReader::new(file)).expect("decode the intro");
+        assert!(source.sample_rate() > 0, "the intro has no sample rate");
+        let duration = source.total_duration().expect("the intro has a duration");
+        assert!(
+            duration > Duration::from_secs(5),
+            "the intro is suspiciously short: {duration:?}"
+        );
+    }
+
+    #[test]
+    fn fresh_reading_starts_with_the_intro_exactly_once() {
+        let paths = surahs();
+        let queue = fresh_reading_queue(&paths, Some(&intro()));
+        assert_eq!(queue.len(), paths.len() + 1);
+        assert_eq!(queue[0], intro(), "the intro must open the reading");
+        assert_eq!(&queue[1..], paths.as_slice());
+        assert_eq!(
+            queue.iter().filter(|path| **path == intro()).count(),
+            1,
+            "the intro must not be repeated before every surah"
+        );
+        // The input playlist is not mutated: appends and the saved progress
+        // still refer to the surahs only.
+        assert_eq!(paths, surahs());
+    }
+
+    #[test]
+    fn fresh_reading_without_an_intro_keeps_every_surah() {
+        let paths = surahs();
+        let queue = fresh_reading_queue(&paths, None);
+        assert_eq!(queue, paths);
+    }
+
+    #[test]
+    fn resuming_a_reading_reopens_with_the_intro() {
+        let paths = surahs();
+        let snapshot = PausedSunnah {
+            paths: paths.clone(),
+            index: 1,
+            offset: Duration::from_secs(42),
+        };
+        let queue = resume_reading_queue(&snapshot, Some(&intro()));
+        assert_eq!(queue[0], intro(), "the continuation must hear the intro");
+        assert_eq!(
+            &queue[1..],
+            &paths[1..],
+            "the saved track and its offset must be kept"
+        );
+        assert_eq!(
+            queue.iter().filter(|path| **path == intro()).count(),
+            1,
+            "the continuation gets one intro, not one per track"
+        );
+    }
+
+    #[test]
+    fn resuming_without_an_intro_keeps_the_saved_position() {
+        let paths = surahs();
+        let snapshot = PausedSunnah {
+            paths: paths.clone(),
+            index: 2,
+            offset: Duration::from_secs(7),
+        };
+        let queue = resume_reading_queue(&snapshot, None);
+        assert_eq!(queue, vec![paths[2].clone()]);
+    }
+
+    #[test]
+    fn progress_during_the_intro_stays_at_the_first_surah() {
+        // Nine seconds into the intro: the saved surah position must not
+        // advance, otherwise an adhan during the intro would skip the opening
+        // of the first surah when the reading resumes.
+        assert_eq!(
+            saved_position(
+                Some((0, Duration::ZERO)),
+                0,
+                Duration::ZERO,
+                Duration::from_secs(9)
+            ),
+            (0, Duration::ZERO)
+        );
+        // Once the intro is over, the current track and its absolute offset
+        // are saved as before.
+        assert_eq!(
+            saved_position(None, 2, Duration::from_secs(10), Duration::from_secs(3)),
+            (2, Duration::from_secs(13))
+        );
+    }
+
+    #[test]
+    fn bundled_sunnah_recordings_decode() {
+        for (surah, path) in crate::sunnah::bundled_surah_files() {
+            let file = File::open(&path)
+                .unwrap_or_else(|err| panic!("surah {surah} cannot be opened: {err}"));
+            let source = Decoder::new(BufReader::new(file))
+                .unwrap_or_else(|err| panic!("surah {surah} does not decode: {err}"));
+            assert!(source.sample_rate() > 0, "surah {surah} has no sample rate");
+        }
     }
 }
