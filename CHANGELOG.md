@@ -4,6 +4,16 @@ All notable changes to Namaz are documented here.  The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.5.2] - 2026-12-05
+
+### Fixed
+
+- Confirming a prayer in the journal no longer loses its sunnah reading when
+  Namaz is restarted before the offset elapses.  The confirmation is saved to
+  `sunnah-pending.json` and restored on the next start; the reading still
+  respects the current offset and the grace window, and the file is removed
+  once the reading starts, expires or the feature is switched off.
+
 ## [1.5.1] - 2026-12-05
 
 ### Changed

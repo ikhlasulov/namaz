@@ -475,6 +475,112 @@ pub fn saved_reading_due(saved: &SavedReading, now_epoch: i64, window_minutes: i
     !saved_reading_expired(saved, now_epoch, window_minutes) && saved.resume_after <= now_epoch
 }
 
+/// A confirmation-anchored reading that has not started yet.
+///
+/// The journal confirmation itself belongs to the Qt tracker, but its result
+/// must outlive the process: the user may confirm a prayer and close Namaz
+/// before the offset elapses, or the machine may shut down during the prayer.
+/// Without this file that confirmation is lost and the recitation never plays.
+///
+/// Only the confirmation moment is stored; the due time is recomputed from
+/// the current schedule, so editing the offset or the item between the
+/// confirmation and the restart is honoured.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct PendingReading {
+    /// Schedule item id (`fajr`, `dhuhr`, ...).
+    pub item: String,
+    /// Calendar date of the prayer as `YYYY-MM-DD` (Ishaa keeps the previous
+    /// day even after midnight).
+    pub date: String,
+    /// Unix time of the journal confirmation.
+    pub confirmed_at: i64,
+    /// Schedule key; a restart cannot start the same item twice.
+    pub key: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct PendingState {
+    pub version: u32,
+    pub items: Vec<PendingReading>,
+}
+
+pub const PENDING_VERSION: u32 = 1;
+const MAX_PENDING: usize = 16;
+const MAX_KEY: usize = 160;
+
+pub fn pending_path() -> PathBuf {
+    crate::config_directory().join("sunnah-pending.json")
+}
+
+/// Validate a pending file before it is used.  A corrupt or hand-edited file
+/// must never schedule a reading that the user did not confirm.
+pub fn sanitize_pending(mut state: PendingState) -> Option<PendingState> {
+    if state.version != PENDING_VERSION {
+        return None;
+    }
+    state.items.truncate(MAX_PENDING);
+    state.items.retain(|entry| {
+        if entry.item.is_empty()
+            || entry.item.len() > 64
+            || !entry
+                .item
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        {
+            return false;
+        }
+        let Ok(date) = chrono::NaiveDate::parse_from_str(&entry.date, "%Y-%m-%d") else {
+            return false;
+        };
+        if entry.confirmed_at <= 0 || entry.key.is_empty() || entry.key.len() > MAX_KEY {
+            return false;
+        }
+        // The key is derived from the date and the item; an entry that does
+        // not match its own key was not written by Namaz.
+        let expected = format!("{date}:sunnah-confirm:{}:", entry.item);
+        entry.key.starts_with(&expected)
+    });
+    if state.items.is_empty() {
+        return None;
+    }
+    Some(state)
+}
+
+pub fn load_pending_from(path: &std::path::Path) -> Option<PendingState> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let state = serde_json::from_str::<PendingState>(&text).ok()?;
+    sanitize_pending(state)
+}
+
+pub fn save_pending_to(path: &std::path::Path, state: &PendingState) -> bool {
+    let Some(state) = sanitize_pending(state.clone()) else {
+        return false;
+    };
+    let Ok(text) = serde_json::to_string_pretty(&state) else {
+        return false;
+    };
+    if let Some(parent) = path.parent() {
+        if std::fs::create_dir_all(parent).is_err() {
+            return false;
+        }
+    }
+    let temporary = path.with_extension("json.tmp");
+    if std::fs::write(&temporary, text).is_err() {
+        return false;
+    }
+    if std::fs::rename(&temporary, path).is_err() {
+        let _ = std::fs::remove_file(&temporary);
+        return false;
+    }
+    true
+}
+
+pub fn clear_pending_from(path: &std::path::Path) {
+    let _ = std::fs::remove_file(path);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -643,6 +749,76 @@ mod tests {
         broken.paths = vec!["/x.mp3".into()];
         broken.index = 5;
         assert!(sanitize_saved(broken).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pending_state_roundtrips_and_rejects_bad_entries() {
+        let dir = std::env::temp_dir().join(format!(
+            "namaz-sunnah-pending-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("sunnah-pending.json");
+        let valid = PendingReading {
+            item: "fajr".into(),
+            date: "2026-12-04".into(),
+            confirmed_at: 1_764_800_000,
+            key: "2026-12-04:sunnah-confirm:fajr:1764800000".into(),
+        };
+        let state = PendingState {
+            version: PENDING_VERSION,
+            items: vec![
+                valid.clone(),
+                // A key that does not match the date and item was not
+                // written by Namaz.
+                PendingReading {
+                    key: "2026-12-05:sunnah-confirm:fajr:1".into(),
+                    ..valid.clone()
+                },
+                // An unparsable date cannot be scheduled.
+                PendingReading {
+                    date: "tomorrow".into(),
+                    key: "x".into(),
+                    ..valid.clone()
+                },
+                // A missing confirmation moment is useless.
+                PendingReading {
+                    confirmed_at: 0,
+                    ..valid.clone()
+                },
+                // An item id with path separators must not reach the schedule.
+                PendingReading {
+                    item: "../../etc/passwd".into(),
+                    key: "../..:sunnah-confirm:../../etc/passwd:1".into(),
+                    ..valid.clone()
+                },
+            ],
+        };
+        assert!(save_pending_to(&path, &state));
+        let loaded = load_pending_from(&path).expect("the valid entry survives");
+        assert_eq!(loaded.version, PENDING_VERSION);
+        assert_eq!(loaded.items, vec![valid.clone()]);
+
+        // A stale or missing version is ignored completely.
+        assert!(sanitize_pending(PendingState {
+            version: 0,
+            items: vec![valid.clone()],
+        })
+        .is_none());
+        // A file with nothing valid left must not be created.
+        assert!(sanitize_pending(PendingState {
+            version: PENDING_VERSION,
+            items: Vec::new(),
+        })
+        .is_none());
+        // Garbage on disk is not a pending queue.
+        std::fs::write(&path, "not json").unwrap();
+        assert!(load_pending_from(&path).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

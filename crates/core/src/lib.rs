@@ -753,6 +753,33 @@ fn local_naive_from_epoch(
         .map(|utc| utc.naive_utc() + ChronoDuration::seconds(now.offset().local_minus_utc() as i64))
 }
 
+/// Beginning of the next obligatory prayer after `index` on `date`.
+///
+/// Fajr's next prayer is Dhuhr, not sunrise: a reading may legitimately
+/// continue into the morning.  Ishaa belongs to `date` and looks at the
+/// next day's Fajr.
+fn next_prayer_time(cfg: &Config, date: NaiveDate, index: usize) -> Option<NaiveDateTime> {
+    let (target_date, target_index) = match index {
+        0 => (date, 2),                           // Fajr -> Dhuhr
+        2 => (date, 3),                           // Dhuhr -> Asr
+        3 => (date, 4),                           // Asr -> Maghrib
+        4 => (date, 5),                           // Maghrib -> Ishaa
+        5 => (date + ChronoDuration::days(1), 0), // Ishaa -> Fajr
+        _ => return None,
+    };
+    let times = get_prayer_times(
+        &location(cfg, target_date),
+        &method(cfg),
+        &Date::new(
+            target_date.year(),
+            target_date.month() as i32,
+            target_date.day() as i32,
+        ),
+    );
+    let seconds = times[target_index].seconds_of_day()? as i64;
+    Some(event_time(target_date, seconds))
+}
+
 /// Absolute (not time-of-day) due check.  This is what makes events that
 /// cross midnight, and events missed while the machine was asleep, reliable.
 fn due_at(now: NaiveDateTime, at: NaiveDateTime, grace_seconds: i64) -> bool {
@@ -863,15 +890,109 @@ fn csv_quote(value: &str) -> String {
 /// A reading that waits for its offset after a journal confirmation.
 ///
 /// The confirmation itself is owned by the Qt tracker; the core only keeps
-/// the resulting moments.  A confirmation normally turns into playback in the
-/// same run, so the queue is runtime state and is not written to disk.
+/// the resulting moments.  The queue is written to `sunnah-pending.json` so a
+/// confirmation is not lost when Namaz closes before the offset elapses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PendingSunnah {
     item: String,
     /// Calendar date of the prayer (Ishaa keeps the previous day).
     date: NaiveDate,
     due: NaiveDateTime,
+    /// Unix time of the journal confirmation.
+    confirmed_at: i64,
     key: String,
+}
+
+/// Rebuild the pending queue from the state file.
+///
+/// The due moment is recomputed from the stored confirmation and the current
+/// schedule: an edited offset applies, a disabled item is dropped, and a
+/// confirmation whose prayer window is already over schedules nothing.
+fn restore_pending(
+    cfg: &Config,
+    state: sunnah::PendingState,
+    now: &chrono::DateTime<FixedOffset>,
+) -> Vec<PendingSunnah> {
+    let today = now.date_naive();
+    let now_naive = now.naive_local();
+    let mut out = Vec::new();
+    for entry in state.items {
+        let Ok(date) = NaiveDate::parse_from_str(&entry.date, "%Y-%m-%d") else {
+            continue;
+        };
+        // A confirmation belongs to today or to yesterday's Ishaa.  Anything
+        // else is a stale file that must not fire.
+        let age = (today - date).num_days();
+        if !(0..=1).contains(&age) {
+            continue;
+        }
+        let Some(confirmed_at) = local_naive_from_epoch(now, entry.confirmed_at) else {
+            continue;
+        };
+        let Some(item) = cfg.sunnah_items.iter().find(|item| item.id == entry.item) else {
+            continue;
+        };
+        let Some(index) = sunnah::anchor_index(&item.anchor) else {
+            continue;
+        };
+        let friday = date.weekday() == chrono::Weekday::Fri;
+        if !item.enabled || !item.after_confirmation || !sunnah::day_matches(&item.day, friday) {
+            continue;
+        }
+        let Some(due) = sunnah::after_confirmation_at(
+            confirmed_at,
+            item.offset,
+            next_prayer_time(cfg, date, index),
+        ) else {
+            continue;
+        };
+        // A due moment far in the future cannot come from a real
+        // confirmation; do not let a hand-edited file schedule a reading days
+        // from now.
+        if due > now_naive + ChronoDuration::days(1) {
+            continue;
+        }
+        // Already past the grace window: the reading would be stale, exactly
+        // like an adhan missed hours ago.
+        if due < now_naive - ChronoDuration::seconds(SUNNAH_GRACE_SECONDS) {
+            continue;
+        }
+        out.push(PendingSunnah {
+            item: item.id.clone(),
+            date,
+            due,
+            confirmed_at: entry.confirmed_at,
+            key: entry.key,
+        });
+    }
+    out.sort_by(|a, b| (a.date, a.item.as_str(), a.due).cmp(&(b.date, b.item.as_str(), b.due)));
+    out.dedup_by(|a, b| a.item == b.item && a.date == b.date);
+    out
+}
+
+/// State file representation of the pending queue.
+fn pending_state(pending: &[PendingSunnah]) -> sunnah::PendingState {
+    sunnah::PendingState {
+        version: sunnah::PENDING_VERSION,
+        items: pending
+            .iter()
+            .map(|pending| sunnah::PendingReading {
+                item: pending.item.clone(),
+                date: pending.date.format("%Y-%m-%d").to_string(),
+                confirmed_at: pending.confirmed_at,
+                key: pending.key.clone(),
+            })
+            .collect(),
+    }
+}
+
+/// Path of the pending queue file.  Tests point it at their own directory so
+/// they never touch the user's `config.toml` directory.
+fn pending_state_path(state_dir: Option<&std::path::Path>) -> std::path::PathBuf {
+    match state_dir {
+        Some(dir) => dir.join("sunnah-pending.json"),
+        None => sunnah::pending_path(),
+    }
 }
 
 pub struct Core {
@@ -902,12 +1023,19 @@ pub struct Core {
     sunnah_current_item: String,
     /// Confirmation-anchored readings waiting for their offset.
     sunnah_pending: Vec<PendingSunnah>,
+    /// True when `sunnah_pending` differs from `sunnah-pending.json` and must
+    /// be written on the next tick.
+    sunnah_pending_dirty: bool,
+    /// Directory for runtime state files.  `None` means the user's config
+    /// directory; unit tests point it at a temporary directory.
+    state_dir: Option<std::path::PathBuf>,
 }
 
 impl Core {
     pub fn new() -> Self {
         let cfg = load_config();
-        let today = local_now(&cfg).date_naive();
+        let now = local_now(&cfg);
+        let today = now.date_naive();
         let continuation_allowed =
             cfg.sunnah_enabled && cfg.athan_enabled && cfg.sunnah_continue_after_restart;
         let saved = if continuation_allowed {
@@ -927,6 +1055,24 @@ impl Core {
             sunnah::clear_reading();
         }
         let have_state = saved.is_some();
+        // A confirmed prayer whose offset did not elapse before the restart
+        // is still owed its reading.  The file is reconciled below: entries
+        // that expire, disappear from the schedule or were already played are
+        // dropped on the first tick.
+        let pending_allowed = cfg.sunnah_enabled && cfg.athan_enabled;
+        let pending_file = pending_state_path(None);
+        let mut pending_dirty = false;
+        let pending = if pending_allowed && pending_file.is_file() {
+            pending_dirty = true;
+            sunnah::load_pending_from(&pending_file)
+                .map(|state| restore_pending(&cfg, state, &now))
+                .unwrap_or_default()
+        } else {
+            if !pending_allowed {
+                sunnah::clear_pending_from(&pending_file);
+            }
+            Vec::new()
+        };
         Self {
             cfg,
             selected: today,
@@ -940,7 +1086,9 @@ impl Core {
             sunnah_last_save: None,
             sunnah_current_keys: Vec::new(),
             sunnah_current_item: String::new(),
-            sunnah_pending: Vec::new(),
+            sunnah_pending: pending,
+            sunnah_pending_dirty: pending_dirty,
+            state_dir: None,
         }
     }
 
@@ -1535,6 +1683,7 @@ impl Core {
         // calendar-day loop: their confirmation may belong to yesterday
         // (Ishaa after midnight).
         self.process_pending_sunnah(now_naive, &mut events);
+        self.persist_pending_state();
         self.persist_sunnah_state(&now);
         json!(events)
     }
@@ -1595,6 +1744,7 @@ impl Core {
                 item: item.id.clone(),
                 date,
                 due,
+                confirmed_at: stamp,
                 key: format!("{day_key}:sunnah-confirm:{}:{stamp}", item.id),
             });
         }
@@ -1607,6 +1757,28 @@ impl Core {
                 .retain(|queued| !(queued.item == pending.item && queued.date == pending.date));
             self.sunnah_pending.push(pending);
         }
+        // Write the queue at once: the machine may shut down between the
+        // confirmation and the offset.
+        self.sunnah_pending_dirty = true;
+        self.persist_pending_state();
+    }
+
+    /// Write or remove `sunnah-pending.json` when the queue changed.
+    fn persist_pending_state(&mut self) {
+        if !self.sunnah_pending_dirty {
+            return;
+        }
+        self.sunnah_pending_dirty = false;
+        let path = pending_state_path(self.state_dir.as_deref());
+        if self.sunnah_pending.is_empty() {
+            sunnah::clear_pending_from(&path);
+            return;
+        }
+        let state = pending_state(&self.sunnah_pending);
+        if !sunnah::save_pending_to(&path, &state) {
+            // A failed write must not be forgotten: retry on the next tick.
+            self.sunnah_pending_dirty = true;
+        }
     }
 
     /// Beginning of the next obligatory prayer after `index` on `date`.
@@ -1615,25 +1787,7 @@ impl Core {
     /// continue into the morning.  Ishaa belongs to `date` and looks at the
     /// next day's Fajr.
     fn next_prayer_time(&self, date: NaiveDate, index: usize) -> Option<NaiveDateTime> {
-        let (target_date, target_index) = match index {
-            0 => (date, 2),                           // Fajr -> Dhuhr
-            2 => (date, 3),                           // Dhuhr -> Asr
-            3 => (date, 4),                           // Asr -> Maghrib
-            4 => (date, 5),                           // Maghrib -> Ishaa
-            5 => (date + ChronoDuration::days(1), 0), // Ishaa -> Fajr
-            _ => return None,
-        };
-        let times = get_prayer_times(
-            &location(&self.cfg, target_date),
-            &method(&self.cfg),
-            &Date::new(
-                target_date.year(),
-                target_date.month() as i32,
-                target_date.day() as i32,
-            ),
-        );
-        let seconds = times[target_index].seconds_of_day()? as i64;
-        Some(event_time(target_date, seconds))
+        next_prayer_time(&self.cfg, date, index)
     }
 
     /// Start a reading, appending it to one that is already playing.
@@ -1754,9 +1908,11 @@ impl Core {
         }
         if !self.cfg.sunnah_enabled || !self.cfg.athan_enabled {
             self.sunnah_pending.clear();
+            self.sunnah_pending_dirty = true;
             return;
         }
         let pending = std::mem::take(&mut self.sunnah_pending);
+        let original = pending.clone();
         let mut keep = Vec::new();
         for entry in pending {
             if now < entry.due {
@@ -1799,6 +1955,11 @@ impl Core {
             // A missing file or a refused output is not retried every second.
         }
         self.sunnah_pending = keep;
+        // Remove the entries that fired or expired from the state file too,
+        // so a restart cannot replay them.
+        if self.sunnah_pending != original {
+            self.sunnah_pending_dirty = true;
+        }
     }
 
     /// Continue a saved reading once the speakers are free.
@@ -2889,7 +3050,13 @@ pub extern "C" fn namaz_core_apply_preferences_json(
         core.sunnah_resume_at = None;
         core.sunnah_current_keys.clear();
         core.sunnah_current_item.clear();
+    }
+    // The pending queue follows the two master switches only: it is a reading
+    // that was never started, not a continuation of one.
+    if !core.cfg.sunnah_enabled || !core.cfg.athan_enabled {
         core.sunnah_pending.clear();
+        core.sunnah_pending_dirty = false;
+        sunnah::clear_pending_from(&pending_state_path(core.state_dir.as_deref()));
     }
     // Sunrise is not a congregational prayer.
     core.cfg.iqama[1] = 0;
@@ -3073,6 +3240,20 @@ pub extern "C" fn namaz_core_sound_exists(name: *const c_char) -> i32 {
 mod tests {
     use super::*;
 
+    /// A clean directory for runtime state files so tests never touch the
+    /// user's real `config.toml` directory.
+    fn state_dir() -> std::path::PathBuf {
+        static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir()
+            .join("namaz-core-tests")
+            .join(std::process::id().to_string())
+            .join(n.to_string());
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("create the test state directory");
+        dir
+    }
+
     fn test_core(cfg: Config, selected: NaiveDate) -> Core {
         Core {
             cfg,
@@ -3088,6 +3269,8 @@ mod tests {
             sunnah_current_keys: Vec::new(),
             sunnah_current_item: String::new(),
             sunnah_pending: Vec::new(),
+            sunnah_pending_dirty: false,
+            state_dir: Some(state_dir()),
         }
     }
 
@@ -3795,6 +3978,9 @@ mod tests {
         cfg.longitude = 104.7612;
         cfg.timezone = 7.0;
         cfg.athan_enabled = true;
+        // Keep the test away from the real output device.  The athan event is
+        // still emitted; only its audio is skipped.
+        cfg.athan_modes = [0; 6];
         cfg.notifications_enabled = false;
         cfg.reminder_visual_notification = false;
         cfg.sunnah_enabled = true;
@@ -3820,13 +4006,35 @@ mod tests {
             + ChronoDuration::seconds(seconds)
     }
 
+    fn prayer_seconds(core: &Core, date: NaiveDate, index: usize) -> i64 {
+        let times = get_prayer_times(
+            &location(&core.cfg, date),
+            &method(&core.cfg),
+            &Date::new(date.year(), date.month() as i32, date.day() as i32),
+        );
+        times[index].seconds_of_day().unwrap() as i64
+    }
+
+    /// A reading counts only when the core actually queued it.  A `sunnah`
+    /// event with `started: false` means the files were missing or the audio
+    /// output refused, which is exactly the failure these tests must catch.
     fn has_sunnah_event(value: &Value, id: &str) -> bool {
         value
             .as_array()
             .unwrap()
             .iter()
-            .any(|event| event["type"] == "sunnah" && event["id"] == id)
+            .any(|event| event["type"] == "sunnah" && event["id"] == id && event["started"] == true)
     }
+
+    /// The five obligatory prayers whose readings follow the journal
+    /// confirmation, with the offset from the shipped presets.
+    const POST_PRAYER_READINGS: [(usize, &str, i64); 5] = [
+        (0, "fajr", 12),
+        (2, "dhuhr", 10),
+        (3, "asr", 10),
+        (4, "maghrib", 12),
+        (5, "ishaa", 12),
+    ];
 
     #[test]
     fn sunnah_reading_starts_after_the_journal_confirmation() {
@@ -3915,6 +4123,419 @@ mod tests {
         assert!(!has_sunnah_event(
             &core.tick_at(confirmed + ChronoDuration::minutes(12)),
             "fajr"
+        ));
+    }
+
+    #[test]
+    fn adhan_alone_never_starts_a_post_prayer_reading() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        for (index, id, offset) in POST_PRAYER_READINGS {
+            let (mut core, _, off) = sunnah_test_core(date);
+            let seconds = prayer_seconds(&core, date, index);
+
+            // The adhan itself must not queue a reading.
+            let events = core.tick_at(at_seconds(off, date, seconds + 1));
+            assert!(
+                !has_sunnah_event(&events, id),
+                "{id} started from the adhan alone"
+            );
+
+            // Neither does the old clock anchor, even minutes after the
+            // prayer.  Only the journal confirmation may start it.
+            let events = core.tick_at(at_seconds(off, date, seconds + offset * 60 + 1));
+            assert!(
+                !has_sunnah_event(&events, id),
+                "{id} started from the clock without a confirmation"
+            );
+        }
+    }
+
+    #[test]
+    fn every_post_prayer_reading_waits_for_its_own_confirmation() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        for (index, id, offset) in POST_PRAYER_READINGS {
+            let (mut core, _, off) = sunnah_test_core(date);
+            let seconds = prayer_seconds(&core, date, index);
+            let confirmed = at_seconds(off, date, seconds + 5 * 60);
+            core.confirm_prayer_at(index, date, confirmed.timestamp(), confirmed);
+            let due = confirmed + ChronoDuration::minutes(offset);
+
+            assert!(
+                !has_sunnah_event(&core.tick_at(due - ChronoDuration::seconds(1)), id),
+                "{id} started before its offset elapsed"
+            );
+            assert!(
+                has_sunnah_event(&core.tick_at(due + ChronoDuration::seconds(1)), id),
+                "{id} did not start after its confirmation"
+            );
+            assert!(
+                !has_sunnah_event(&core.tick_at(due + ChronoDuration::seconds(2)), id),
+                "{id} started twice"
+            );
+        }
+    }
+
+    #[test]
+    fn a_confirmation_only_starts_the_reading_of_that_prayer() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        let fajr = prayer_seconds(&core, date, 0);
+        let confirmed = at_seconds(off, date, fajr + 5 * 60);
+        core.confirm_prayer_at(0, date, confirmed.timestamp(), confirmed);
+        assert!(has_sunnah_event(
+            &core.tick_at(confirmed + ChronoDuration::minutes(12) + ChronoDuration::seconds(1)),
+            "fajr"
+        ));
+
+        // Confirming Fajr must not arm Dhuhr, Asr, Maghrib or Ishaa.
+        for (index, id, offset) in POST_PRAYER_READINGS {
+            if index == 0 {
+                continue;
+            }
+            let seconds = prayer_seconds(&core, date, index);
+            let events = core.tick_at(at_seconds(off, date, seconds + offset * 60 + 1));
+            assert!(
+                !has_sunnah_event(&events, id),
+                "{id} started without its own confirmation"
+            );
+        }
+    }
+
+    #[test]
+    fn repeated_confirmations_queue_one_reading() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        let fajr = prayer_seconds(&core, date, 0);
+        let first = at_seconds(off, date, fajr + 5 * 60);
+        core.confirm_prayer_at(0, date, first.timestamp(), first);
+        // A duplicate signal from the UI (or a second Confirm press) must
+        // replace the queued item instead of queueing another reading.
+        let second = first + ChronoDuration::seconds(10);
+        core.confirm_prayer_at(0, date, second.timestamp(), second);
+        let events =
+            core.tick_at(second + ChronoDuration::minutes(12) + ChronoDuration::seconds(1));
+        let count = events
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|event| {
+                event["type"] == "sunnah" && event["id"] == "fajr" && event["started"] == true
+            })
+            .count();
+        assert_eq!(count, 1, "a repeated confirmation queued two readings");
+    }
+
+    #[test]
+    fn a_confirmation_survives_a_restart() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        let fajr = prayer_seconds(&core, date, 0);
+        let confirmed = at_seconds(off, date, fajr + 5 * 60);
+        core.confirm_prayer_at(0, date, confirmed.timestamp(), confirmed);
+
+        // The confirmation reaches the disk immediately: the machine may shut
+        // down before the offset elapses.
+        let path = pending_state_path(core.state_dir.as_deref());
+        let saved = sunnah::load_pending_from(&path).expect("the confirmation was written");
+        assert_eq!(saved.items.len(), 1);
+
+        // A fresh process restores the queue and plays without a second
+        // confirmation signal.
+        let mut restarted = test_core(core.cfg.clone(), date);
+        restarted.sunnah_pending = restore_pending(&restarted.cfg, saved, &confirmed);
+        assert_eq!(restarted.sunnah_pending.len(), 1);
+        let due = confirmed + ChronoDuration::minutes(12);
+        assert_eq!(restarted.sunnah_pending[0].due, due.naive_local());
+
+        let events = restarted.tick_at(due + ChronoDuration::seconds(1));
+        assert!(has_sunnah_event(&events, "fajr"));
+        // The queue is emptied and its file removed, so another restart cannot
+        // replay the reading.
+        assert!(restarted.sunnah_pending.is_empty());
+        assert!(
+            !pending_state_path(restarted.state_dir.as_deref()).exists(),
+            "the pending file survived the started reading"
+        );
+    }
+
+    #[test]
+    fn a_restored_confirmation_respects_an_edited_offset() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        let fajr = prayer_seconds(&core, date, 0);
+        let confirmed = at_seconds(off, date, fajr + 5 * 60);
+        core.confirm_prayer_at(0, date, confirmed.timestamp(), confirmed);
+        let state = pending_state(&core.sunnah_pending);
+
+        // The user changes the offset while Namaz is closed.  The due moment
+        // is recomputed from the stored confirmation, not replayed stale.
+        let mut cfg = core.cfg.clone();
+        cfg.sunnah_items
+            .iter_mut()
+            .find(|item| item.id == "fajr")
+            .unwrap()
+            .offset = 0;
+        let mut restarted = test_core(cfg, date);
+        restarted.sunnah_pending = restore_pending(&restarted.cfg, state, &confirmed);
+        assert_eq!(restarted.sunnah_pending.len(), 1);
+        assert_eq!(
+            restarted.sunnah_pending[0].due,
+            confirmed.naive_local(),
+            "the edited offset was ignored"
+        );
+        assert!(has_sunnah_event(
+            &restarted.tick_at(confirmed + ChronoDuration::seconds(1)),
+            "fajr"
+        ));
+    }
+
+    #[test]
+    fn an_expired_confirmation_is_not_replayed_after_a_restart() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        let fajr = prayer_seconds(&core, date, 0);
+        let confirmed = at_seconds(off, date, fajr + 5 * 60);
+        core.confirm_prayer_at(0, date, confirmed.timestamp(), confirmed);
+        let state = pending_state(&core.sunnah_pending);
+
+        // The machine was off for ten minutes after the due moment, which is
+        // beyond the sunnah grace window.
+        let late = confirmed + ChronoDuration::minutes(12 + 10);
+        let mut restarted = test_core(core.cfg.clone(), date);
+        restarted.sunnah_pending = restore_pending(&restarted.cfg, state, &late);
+        let events = restarted.tick_at(late);
+        assert!(
+            !has_sunnah_event(&events, "fajr"),
+            "a stale confirmation replayed hours late"
+        );
+        assert!(restarted.sunnah_pending.is_empty());
+    }
+
+    #[test]
+    fn a_confirmation_for_a_disabled_item_is_not_restored() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        let fajr = prayer_seconds(&core, date, 0);
+        let confirmed = at_seconds(off, date, fajr + 5 * 60);
+        core.confirm_prayer_at(0, date, confirmed.timestamp(), confirmed);
+        let state = pending_state(&core.sunnah_pending);
+
+        let mut cfg = core.cfg.clone();
+        cfg.sunnah_items
+            .iter_mut()
+            .find(|item| item.id == "fajr")
+            .unwrap()
+            .enabled = false;
+        assert!(restore_pending(&cfg, state, &confirmed).is_empty());
+    }
+
+    #[test]
+    fn a_confirmation_from_another_day_is_not_restored() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        let fajr = prayer_seconds(&core, date, 0);
+        let confirmed = at_seconds(off, date, fajr + 5 * 60);
+        core.confirm_prayer_at(0, date, confirmed.timestamp(), confirmed);
+        let state = pending_state(&core.sunnah_pending);
+
+        // Two days later the file is stale; a confirmation belongs to today
+        // or to yesterday's Ishaa only.
+        let later = confirmed + ChronoDuration::days(2);
+        assert!(restore_pending(&core.cfg, state, &later).is_empty());
+    }
+
+    #[test]
+    fn a_confirmation_after_its_prayer_window_is_not_restored() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        let dhuhr = prayer_seconds(&core, date, 2);
+        let confirmed = at_seconds(off, date, dhuhr + 5 * 60);
+        core.confirm_prayer_at(2, date, confirmed.timestamp(), confirmed);
+        let state = pending_state(&core.sunnah_pending);
+
+        // Restarting after Asr began leaves no room for a Dhuhr reading.
+        let asr = prayer_seconds(&core, date, 3);
+        let later = at_seconds(off, date, asr + 60);
+        assert!(restore_pending(&core.cfg, state, &later).is_empty());
+    }
+
+    #[test]
+    fn disabling_sunnah_removes_the_pending_file() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        let fajr = prayer_seconds(&core, date, 0);
+        let confirmed = at_seconds(off, date, fajr + 5 * 60);
+        core.confirm_prayer_at(0, date, confirmed.timestamp(), confirmed);
+        let path = pending_state_path(core.state_dir.as_deref());
+        assert!(path.is_file());
+
+        core.cfg.sunnah_enabled = false;
+        core.tick_at(confirmed + ChronoDuration::seconds(1));
+        assert!(core.sunnah_pending.is_empty());
+        assert!(
+            !path.is_file(),
+            "the pending file outlived the disabled feature"
+        );
+    }
+
+    #[test]
+    fn disabling_the_feature_drops_a_pending_reading() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        for switch in ["sunnah", "audio"] {
+            let (mut core, _, off) = sunnah_test_core(date);
+            let fajr = prayer_seconds(&core, date, 0);
+            let confirmed = at_seconds(off, date, fajr + 5 * 60);
+            core.confirm_prayer_at(0, date, confirmed.timestamp(), confirmed);
+            if switch == "sunnah" {
+                core.cfg.sunnah_enabled = false;
+            } else {
+                core.cfg.athan_enabled = false;
+            }
+            let due = confirmed + ChronoDuration::minutes(12) + ChronoDuration::seconds(1);
+            assert!(
+                !has_sunnah_event(&core.tick_at(due), "fajr"),
+                "{switch} disabled but the reading still started"
+            );
+            if switch == "sunnah" {
+                core.cfg.sunnah_enabled = true;
+            } else {
+                core.cfg.athan_enabled = true;
+            }
+            assert!(
+                !has_sunnah_event(&core.tick_at(due + ChronoDuration::seconds(1)), "fajr"),
+                "re-enabling {switch} resurrected a dropped reading"
+            );
+        }
+    }
+
+    #[test]
+    fn clock_anchored_readings_do_not_need_a_confirmation() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        let ishaa = prayer_seconds(&core, date, 5);
+        assert!(
+            has_sunnah_event(
+                &core.tick_at(at_seconds(off, date, ishaa + 90 * 60 + 1)),
+                "sleep"
+            ),
+            "the before-sleep reading is anchored to the clock"
+        );
+    }
+
+    #[test]
+    fn an_ishaa_confirmation_after_midnight_keeps_the_previous_date() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        // Ishaa belongs to Sunday even when the confirmation is close to
+        // midnight; its offset crosses into Monday.
+        let confirmed = at_seconds(off, date, 23 * 3600 + 55 * 60);
+        core.confirm_prayer_at(5, date, confirmed.timestamp(), confirmed);
+        let due = confirmed + ChronoDuration::minutes(12);
+        assert_eq!(due.date_naive(), date + ChronoDuration::days(1));
+        assert!(!has_sunnah_event(
+            &core.tick_at(due - ChronoDuration::seconds(1)),
+            "ishaa"
+        ));
+        assert!(has_sunnah_event(
+            &core.tick_at(due + ChronoDuration::seconds(1)),
+            "ishaa"
+        ));
+    }
+
+    #[test]
+    fn a_confirmation_at_the_next_prayer_schedules_nothing() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        let asr = prayer_seconds(&core, date, 3);
+        // Confirming Dhuhr exactly when Asr begins leaves no window for a
+        // reading; the next adhan owns that second.
+        let confirmed = at_seconds(off, date, asr);
+        core.confirm_prayer_at(2, date, confirmed.timestamp(), confirmed);
+        assert!(!has_sunnah_event(
+            &core.tick_at(confirmed + ChronoDuration::seconds(1)),
+            "dhuhr"
+        ));
+    }
+
+    #[test]
+    fn confirmations_without_a_journal_entry_are_ignored() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, fajr, off) = sunnah_test_core(date);
+        let confirmed = at_seconds(off, date, fajr + 5 * 60);
+        // Sunrise has no journal entry, and an out-of-range index cannot be a
+        // prayer at all.
+        core.confirm_prayer_at(1, date, confirmed.timestamp(), confirmed);
+        core.confirm_prayer_at(6, date, confirmed.timestamp(), confirmed);
+        core.confirm_prayer_at(usize::MAX, date, confirmed.timestamp(), confirmed);
+        assert!(core.sunnah_pending.is_empty());
+    }
+
+    #[test]
+    fn a_confirmation_without_a_timestamp_uses_now() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, fajr, off) = sunnah_test_core(date);
+        let now = at_seconds(off, date, fajr + 5 * 60);
+        // The C ABI documents 0 as "use the current moment"; a missing
+        // timestamp must not silently drop the reading.
+        core.confirm_prayer_at(0, date, 0, now);
+        assert_eq!(core.sunnah_pending.len(), 1);
+        assert_eq!(
+            core.sunnah_pending[0].due,
+            now.naive_local() + ChronoDuration::minutes(12)
+        );
+    }
+
+    #[test]
+    fn confirming_a_prayer_does_not_arm_clock_anchored_items() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        let ishaa = prayer_seconds(&core, date, 5);
+        let confirmed = at_seconds(off, date, ishaa + 5 * 60);
+        core.confirm_prayer_at(5, date, confirmed.timestamp(), confirmed);
+        // Ishaa's post-prayer reading is queued; the before-sleep reading is
+        // anchored to Ishaa but keeps its clock, so it must not be armed here.
+        assert_eq!(core.sunnah_pending.len(), 1);
+        assert_eq!(core.sunnah_pending[0].item, "ishaa");
+    }
+
+    #[test]
+    fn sunrise_has_no_confirmation_reading() {
+        let date = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
+        let (mut core, _, off) = sunnah_test_core(date);
+        core.cfg.sunnah_items.push(sunnah::SunnahItem {
+            id: "shuruq_test".into(),
+            anchor: "shuruq".into(),
+            after_confirmation: true,
+            tracks: vec![sunnah::SunnahTrack {
+                source: "surah:112".into(),
+                repeat: 1,
+            }],
+            ..Default::default()
+        });
+
+        let shuruq = prayer_seconds(&core, date, 1);
+        let confirmed = at_seconds(off, date, shuruq + 60);
+        core.confirm_prayer_at(1, date, confirmed.timestamp(), confirmed);
+        assert!(!has_sunnah_event(
+            &core.tick_at(confirmed + ChronoDuration::seconds(1)),
+            "shuruq_test"
+        ));
+    }
+
+    #[test]
+    fn friday_fajr_reading_also_waits_for_the_confirmation() {
+        let friday = NaiveDate::from_ymd_opt(2026, 11, 6).unwrap();
+        let (mut core, fajr, off) = sunnah_test_core(friday);
+        // The old clock anchor stays silent without a journal confirmation.
+        assert!(!has_sunnah_event(
+            &core.tick_at(at_seconds(off, friday, fajr + 20 * 60 + 1)),
+            "fajr_friday"
+        ));
+        let confirmed = at_seconds(off, friday, fajr + 5 * 60);
+        core.confirm_prayer_at(0, friday, confirmed.timestamp(), confirmed);
+        assert!(has_sunnah_event(
+            &core.tick_at(confirmed + ChronoDuration::minutes(20) + ChronoDuration::seconds(1)),
+            "fajr_friday"
         ));
     }
 

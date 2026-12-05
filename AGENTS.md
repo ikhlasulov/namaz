@@ -143,7 +143,12 @@ release is broken, publish the next patch version.
   Confirm, not from the adhan: `PrayerTracker::prayerConfirmed` calls
   `namaz_core_confirm_prayer`, the core queues the moment in
   `Core::sunnah_pending` and `process_pending_sunnah` starts it.  The queue is
-  runtime state.  If the offset would leave less than
+  written to `$XDG_CONFIG_HOME/namaz/sunnah-pending.json` at confirmation
+  time and restored by `Core::new`, so closing Namaz before the offset
+  elapses does not lose the reading; the due moment is recomputed from the
+  stored confirmation, the file is removed once the reading starts, expires
+  or the master switch is turned off, and entries older than the grace window
+  are never replayed.  If the offset would leave less than
   `CONFIRM_MIN_LEAD_SECONDS` before the next prayer the reading starts at
   once; a confirmation at or after the next prayer schedules nothing.  The
   sleep and Friday readings keep clock anchors: Al-Kahf is anchored to Dhuhr
@@ -152,7 +157,9 @@ release is broken, publish the next patch version.
   anchor unless the user chose another one).  Guard tests:
   `late_confirmation_starts_immediately_before_the_next_prayer`,
   `old_sunnah_configs_move_the_prayer_readings_to_confirmation`,
-  `a_custom_friday_anchor_is_not_migrated`, `friday_kahf_starts_after_dhuhr`.
+  `a_custom_friday_anchor_is_not_migrated`, `friday_kahf_starts_after_dhuhr`,
+  `a_confirmation_survives_a_restart`,
+  `an_expired_confirmation_is_not_replayed_after_a_restart`.
 - **Standard dialog buttons follow the interface language.** `main.cpp`
   installs the Namaz translation first and only then loads Qt's `qtbase`
   catalogue, searching the compiled-in path, `/usr/translations` (the Flatpak
