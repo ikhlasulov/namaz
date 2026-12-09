@@ -92,6 +92,7 @@ private slots:
     void zeroRepeatShowsTheReminderOnce();
     void repeatSettingsHaveDefaultsAndPersist();
     void notificationMaskUsesCoreIndices();
+    void sunnahAnnouncementKeepsTheJournalReminder();
     void qadaReminderFiresAtThreshold();
 };
 
@@ -838,6 +839,26 @@ void TrackerTest::notificationMaskUsesCoreIndices() {
     // Ishaa is always tracked now; only the per-prayer switches matter.
     QCOMPARE(PrayerTracker::coreNotificationMask(tracker, true),
              (1u << 2) | (1u << 3) | (1u << 4) | (1u << 5));
+}
+
+void TrackerTest::sunnahAnnouncementKeepsTheJournalReminder() {
+    // The athan and the core's own reminders take the single notification
+    // slot, so the journal reminder is replaced by them.
+    QVERIFY(PrayerTracker::coreEventTakesNotificationSlot(
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("athan")}}));
+    QVERIFY(PrayerTracker::coreEventTakesNotificationSlot(
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("reminder")}}));
+
+    // A sunnah reading announcement is informational.  It used to close the
+    // journal reminder, and because the repeat budget is often spent by the
+    // time a reading starts, the prayer reminder never came back.
+    QVERIFY(!PrayerTracker::coreEventTakesNotificationSlot(
+        QJsonObject{{QStringLiteral("type"), QStringLiteral("sunnah")},
+                    {QStringLiteral("id"), QStringLiteral("ishaa")},
+                    {QStringLiteral("started"), true}}));
+
+    // Anything unknown stays harmless as well.
+    QVERIFY(!PrayerTracker::coreEventTakesNotificationSlot(QJsonObject{}));
 }
 
 QTEST_MAIN(TrackerTest)

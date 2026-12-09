@@ -240,6 +240,11 @@ unsigned int PrayerTracker::coreNotificationMask(const PrayerTracker &tracker,
     return mask;
 }
 
+bool PrayerTracker::coreEventTakesNotificationSlot(const QJsonObject &event) {
+    const QString type = event.value(QStringLiteral("type")).toString();
+    return type == QLatin1String("athan") || type == QLatin1String("reminder");
+}
+
 void PrayerTracker::fillDefaults() {
     m_settings = QJsonObject{
         {QStringLiteral("enabled"), true},

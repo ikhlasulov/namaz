@@ -704,13 +704,18 @@ void MainWindow::tick() {
     if (!events.isEmpty()) {
         // The core's reminder or athan takes the single notification slot:
         // drop a journal reminder that is still on screen instead of letting
-        // the two pile up.
-        if (m_trackerNotifications) {
-            m_trackerNotifications->closeAll();
-        }
+        // the two pile up.  A sunnah announcement is informational and keeps
+        // its own popup: it must not close the journal reminder, because the
+        // repeat budget can already be spent by the time a reading starts and
+        // the reminder would then never be posted again.
         const QJsonObject cfg = config();
+        bool takesSlot = false;
         for (const QJsonValue &value : events) {
-            const QString type = value.toObject().value(QStringLiteral("type")).toString();
+            const QJsonObject event = value.toObject();
+            const QString type = event.value(QStringLiteral("type")).toString();
+            if (PrayerTracker::coreEventTakesNotificationSlot(event)) {
+                takesSlot = true;
+            }
             if (type == QStringLiteral("athan")) {
                 if (cfg.value(QStringLiteral("athan_visual_main")).toBool(false)) {
                     showFromTray();
@@ -726,6 +731,9 @@ void MainWindow::tick() {
                     flashTray(FlashSource::Core);
                 }
             }
+        }
+        if (takesSlot && m_trackerNotifications) {
+            m_trackerNotifications->closeAll();
         }
     }
     if (m_tracker) {

@@ -131,6 +131,12 @@ public:
     // Tracker index -> core time index.  Witr has no core prayer and returns
     // -1; the core uses the same mapping for athan, reminders and iqama.
     static int corePrayerIndex(int index);
+    // True for the core tick events that share the single desktop
+    // notification slot with the journal reminder: the athan and the core's
+    // countdown/iqama reminders.  A `sunnah` event only announces the start of
+    // a reading; it is informational and must not close the journal reminder,
+    // whose repeat budget may already be spent when the reading begins.
+    static bool coreEventTakesNotificationSlot(const QJsonObject &event);
 
     void setStoragePath(const QString &path);
     QString storagePath() const { return m_path; }

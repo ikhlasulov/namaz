@@ -4,6 +4,16 @@ All notable changes to Namaz are documented here.  The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- A sunnah reading announcement no longer dismisses the journal prayer
+  reminder.  The reading starts its own informational notification, and the
+  reminder keeps its popup instead of being closed by every core tick event:
+  the repeat budget is often already spent when a reading begins, so the
+  prayer reminder that was closed away never came back.
+
 ## [1.5.2] - 2026-12-05
 
 ### Fixed

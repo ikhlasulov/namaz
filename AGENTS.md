@@ -45,6 +45,7 @@ cmake --build ui/build -j"$(nproc)"
 QT_QPA_PLATFORM=offscreen ctest --test-dir ui/build --output-on-failure
 ./scripts/ui-check.sh
 ./scripts/diff-itl.sh 1500
+./scripts/check-pages-data.py
 ```
 
 The helper scripts run locally by default.  Set `NAMAZ_CONTAINER` to run them
@@ -111,6 +112,68 @@ read RELR sections.  CI smoke-tests the AppImage under Xvfb.
 Do not move a published tag.  The early `v1.0.0` tag was moved while the
 project was still being set up; future releases must be immutable.  If a
 release is broken, publish the next patch version.
+
+## Project site (GitHub Pages)
+
+`packaging/pages/` is the whole site served at the root of
+https://ikhlasulov.github.io/namaz/: the article, its comments and the
+author's analysis.  There is no build step — the workflow copies
+`packaging/pages/.` into the Pages artifact unchanged.
+
+- `index.html` — the article.  Comments and the "?" buttons are rendered by
+  JavaScript from the JSON files.
+- `comments.json` — nested comment tree used by `assets/app.js`.
+- `discussion.json` — flat copy of the same discussion for machine readers.
+  It carries only the fields the page shows.
+- `assets/author-commentary.json` — the text behind every "?" panel.  This is
+  the source of truth for the analysis.
+- `assets/app.js`, `assets/author-commentary.js`, `assets/styles.css` — the
+  page logic and styles.
+
+### Editing the analysis
+
+Edit only `packaging/pages/assets/author-commentary.json`, then run:
+
+```bash
+./scripts/check-pages-data.py --write
+```
+
+The script copies the plain-text paragraphs into `discussion.json` (the
+`analysis` field) and verifies that `comments.json`, `discussion.json` and
+`author-commentary.json` agree.  The pages job runs the same script without
+`--write` before deploying, so a forgotten sync fails the deploy instead of
+publishing stale text.
+
+The panels read the JSON at runtime, so nothing is compiled, but the site is
+only updated by a deploy:
+
+```bash
+git add packaging/pages/assets/author-commentary.json \
+        packaging/pages/discussion.json
+git commit -m "polish: ..." && git push
+gh workflow run release.yml -f pages_only=true
+```
+
+A push to `main` does not deploy: the workflow runs on a `v*` tag or on
+`workflow_dispatch`.  GitHub Pages caches files for ten minutes
+(`cache-control: max-age=600`), so a fresh deploy can take a few minutes to
+appear.
+
+### Site invariants
+
+- The article is the site root; do not add an index or landing page.
+- `packaging/pages/` is self-contained: the published files carry no
+  provenance, archival or source metadata, and no links other than the ones
+  the page itself displays.  Do not add them back.
+- Comment ratings are curated values, not live counters.  They must not be
+  recalculated or "normalised"; the page states that the votes were
+  recalculated.
+- `README/*.png` are copied to `pages/screenshots/` because the AppStream
+  metadata references them; keep them.
+- The "?" opens a side panel on click (never on hover) and shows only the
+  analysis text: no headings, source labels or duplicated comment text.  The
+  panel copies the article card's surface and typography, closes on the cross,
+  Escape or a click on the backdrop, and locks the page behind it.
 
 ## Behaviour invariants (do not regress)
 
@@ -188,6 +251,12 @@ release is broken, publish the next patch version.
   bounded blink.
   Guard tests: `activeReminderTracksTheOpenWindow`,
   `lateStartInsideWindowRepeatsUntilConfirmed`, `reminderRepeatCadence`.
+  Only the events that really own the single desktop notification slot (the
+  athan and the core's own reminders) may close the journal reminder:
+  `PrayerTracker::coreEventTakesNotificationSlot`.  A sunnah reading
+  announcement is informational and must leave the reminder on screen, because
+  the repeat budget may already be spent when the reading starts.  Guard test:
+  `sunnahAnnouncementKeepsTheJournalReminder`.
 - **Flatpak icon theme.** The manifest must install
   `/usr/share/icons/hicolor/index.theme` as
   `/app/share/icons/hicolor/index.theme`.  Without it Qt cannot resolve
