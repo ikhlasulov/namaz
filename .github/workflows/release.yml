@@ -241,7 +241,13 @@ jobs:
 
   pages:
     name: Publish Pages site
-    needs: [prepare]
+    needs: [prepare, flatpak]
+    # A normal release publishes the site together with the signed repository,
+    # so it must wait for the Flatpak jobs; a pages-only dispatch has no
+    # Flatpak artifacts and reuses the newest ones from an earlier run.
+    if: >-
+      always() && needs.prepare.result == 'success' &&
+      (inputs.pages_only || needs.flatpak.result == 'success')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
