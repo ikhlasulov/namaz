@@ -6,6 +6,13 @@ All notable changes to Namaz are documented here.  The format is based on
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-09
+
+### Added
+
+- The project page publishes the article with its comment thread, and the
+  "?" buttons open the author's analysis of a comment in a side panel.
+
 ### Fixed
 
 - A sunnah reading announcement no longer dismisses the journal prayer
