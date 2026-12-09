@@ -1716,6 +1716,16 @@ Save anyway?</source>
         <translation>Выключить все</translation>
     </message>
     <message>
+        <location filename="../src/Dialogs.cpp" line="1127"/>
+        <source>Count every reading from the confirmation</source>
+        <translation>Отсчитывать все чтения от подтверждения</translation>
+    </message>
+    <message>
+        <location filename="../src/Dialogs.cpp" line="1132"/>
+        <source>Ticks “After confirm” for every reading at once: the offset counts from the moment you confirm the prayer in the journal, not from the adhan. The journal must be enabled. Untick a single row below to keep its clock anchor.</source>
+        <translation>Одним движением ставит «После подтверждения» для всех чтений: смещение отсчитывается от момента подтверждения молитвы в журнале, а не от азана. Журнал должен быть включён. Снимите галочку в отдельной строке ниже, чтобы оставить для неё привязку к времени молитвы.</translation>
+    </message>
+    <message>
         <location filename="../src/Dialogs.cpp" line="1129"/>
         <source>Resume a reading after the iqama in</source>
         <translation>Возобновить чтение после икамы через</translation>

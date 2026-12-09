@@ -102,6 +102,8 @@ private:
     void addSunnahRow(const QJsonObject &item);
     void previewSunnahItem(const QString &id);
     void setAllSunnah(bool enabled);
+    void setAllSunnahAfterConfirm(bool enabled);
+    void updateSunnahAfterConfirmAll();
     QString sunnahTimeText(const QJsonObject &item, const QJsonObject &day) const;
     QString sunnahItemTitle(const QString &id) const;
     QString sunnahItemSubtitle(const QJsonObject &item) const;
@@ -187,6 +189,7 @@ private:
     QComboBox *m_masjidScreen = nullptr;
     QComboBox *m_language = nullptr;
     QCheckBox *m_sunnahEnabled = nullptr;
+    QCheckBox *m_sunnahAfterConfirmAll = nullptr;
     QSpinBox *m_sunnahResume = nullptr;
     QCheckBox *m_sunnahContinue = nullptr;
     QSpinBox *m_sunnahContinueMinutes = nullptr;

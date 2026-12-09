@@ -6,6 +6,13 @@ All notable changes to Namaz are documented here.  The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- A single switch on Preferences → Sunnah Reading ticks “After confirm” for
+  every reading at once, so the surahs count their offset from the journal
+  confirmation without setting each row by hand.  A row can still be switched
+  back to its prayer-time anchor individually.
+
 ## [1.6.0] - 2026-12-09
 
 ### Added

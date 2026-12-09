@@ -1121,6 +1121,22 @@ PreferencesDialog::PreferencesDialog(void *core, QWidget *parent)
     sunnahBulkLayout->addStretch(1);
     sunnahEnableLayout->addWidget(sunnahBulkRow);
 
+    // One switch for the whole “After confirm” column: ticking it for every
+    // reading by hand is easy to forget and easy to get wrong.
+    m_sunnahAfterConfirmAll = new QCheckBox(
+        tr("Count every reading from the confirmation"), sunnahEnableBox);
+    m_sunnahAfterConfirmAll->setObjectName(
+        QStringLiteral("SunnahAfterConfirmAll"));
+    // Deliberately not tristate: a tristate checkbox cycles through the
+    // partial state on click, so the switch would do nothing when everything
+    // is off.  The partially checked state is only ever set from the rows.
+    m_sunnahAfterConfirmAll->setToolTip(
+        tr("Ticks “After confirm” for every reading at once: the offset counts "
+           "from the moment you confirm the prayer in the journal, not from "
+           "the adhan. The journal must be enabled. Untick a single row below "
+           "to keep its clock anchor."));
+    sunnahEnableLayout->addWidget(m_sunnahAfterConfirmAll);
+
     auto *sunnahResumeRow = new QWidget(sunnahEnableBox);
     auto *sunnahResumeLayout = new QHBoxLayout(sunnahResumeRow);
     sunnahResumeLayout->setContentsMargins(0, 0, 0, 0);
@@ -1210,6 +1226,8 @@ PreferencesDialog::PreferencesDialog(void *core, QWidget *parent)
             [this] { setAllSunnah(true); });
     connect(sunnahDisableAll, &QPushButton::clicked, this,
             [this] { setAllSunnah(false); });
+    connect(m_sunnahAfterConfirmAll, &QCheckBox::clicked, this,
+            [this](bool on) { setAllSunnahAfterConfirm(on); });
     connect(m_sunnahEnabled, &QCheckBox::toggled, this,
             [this](bool) { updateSunnahRows(); });
     sunnahLayout->addStretch(1);
@@ -2106,8 +2124,10 @@ void PreferencesDialog::addSunnahRow(const QJsonObject &item) {
             [this, id] { previewSunnahItem(id); });
     connect(offset, &QSpinBox::valueChanged, this,
             [this](int) { updateSunnahTimes(); });
-    connect(afterConfirm, &QCheckBox::toggled, this,
-            [this](bool) { updateSunnahTimes(); });
+    connect(afterConfirm, &QCheckBox::toggled, this, [this](bool) {
+        updateSunnahTimes();
+        updateSunnahAfterConfirmAll();
+    });
 }
 
 void PreferencesDialog::previewSunnahItem(const QString &id) {
@@ -2141,6 +2161,54 @@ void PreferencesDialog::setAllSunnah(bool enabled) {
     markDirty();
 }
 
+// The single switch above the schedule ticks or clears the whole “After
+// confirm” column.  Rows anchored to sunrise have no journal confirmation,
+// so the core never lets them follow one; they are left alone.
+void PreferencesDialog::setAllSunnahAfterConfirm(bool enabled) {
+    for (int row = 0; row < m_sunnahAfterConfirm.size(); ++row) {
+        if (row < m_sunnahData.size()
+            && m_sunnahData[row].value(QStringLiteral("anchor")).toString()
+                   == QStringLiteral("shuruq")) {
+            continue;
+        }
+        QCheckBox *box = m_sunnahAfterConfirm[row];
+        const QSignalBlocker blocker(box);
+        box->setChecked(enabled);
+    }
+    updateSunnahAfterConfirmAll();
+    updateSunnahTimes();
+    markDirty();
+}
+
+// Keep the single switch honest: checked when every reading follows the
+// confirmation, cleared when none does, and partially checked in between.
+void PreferencesDialog::updateSunnahAfterConfirmAll() {
+    if (!m_sunnahAfterConfirmAll) {
+        return;
+    }
+    int eligible = 0;
+    int following = 0;
+    for (int row = 0; row < m_sunnahAfterConfirm.size(); ++row) {
+        if (row < m_sunnahData.size()
+            && m_sunnahData[row].value(QStringLiteral("anchor")).toString()
+                   == QStringLiteral("shuruq")) {
+            continue;
+        }
+        ++eligible;
+        if (m_sunnahAfterConfirm[row]->isChecked()) {
+            ++following;
+        }
+    }
+    const QSignalBlocker blocker(m_sunnahAfterConfirmAll);
+    if (eligible == 0 || following == 0) {
+        m_sunnahAfterConfirmAll->setCheckState(Qt::Unchecked);
+    } else if (following == eligible) {
+        m_sunnahAfterConfirmAll->setCheckState(Qt::Checked);
+    } else {
+        m_sunnahAfterConfirmAll->setCheckState(Qt::PartiallyChecked);
+    }
+}
+
 void PreferencesDialog::updateSunnahRows() {
     if (!m_sunnahEnabled || m_sunnahIds.isEmpty()) {
         return;
@@ -2148,6 +2216,9 @@ void PreferencesDialog::updateSunnahRows() {
     const QString text = takeCoreString(namaz_core_sunnah_files_json());
     const QJsonObject files = QJsonDocument::fromJson(text.toUtf8()).object();
     const bool on = m_sunnahEnabled->isChecked();
+    if (m_sunnahAfterConfirmAll) {
+        m_sunnahAfterConfirmAll->setEnabled(on);
+    }
     for (int row = 0; row < m_sunnahIds.size(); ++row) {
         m_sunnahCheck[row]->setEnabled(on);
         m_sunnahAfterConfirm[row]->setEnabled(on);
@@ -2179,6 +2250,7 @@ void PreferencesDialog::updateSunnahRows() {
         }
     }
     updateSunnahTimes();
+    updateSunnahAfterConfirmAll();
 }
 
 void PreferencesDialog::updateSunnahTimes() {

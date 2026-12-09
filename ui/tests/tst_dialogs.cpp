@@ -551,6 +551,27 @@ void DialogTest::preferencesSunnahSchedule() {
     // reading keeps its clock anchor.
     QVERIFY(afterFajr->isChecked());
     QVERIFY(!afterSleep->isChecked());
+
+    // One switch ticks the whole column: partially checked while the sleep
+    // and Al-Kahf readings keep their clock anchors, then fully on.
+    auto *afterAll =
+        dialog.findChild<QCheckBox *>(QStringLiteral("SunnahAfterConfirmAll"));
+    QVERIFY(afterAll);
+    QCOMPARE(afterAll->checkState(), Qt::PartiallyChecked);
+    afterAll->click();
+    QVERIFY(afterFajr->isChecked());
+    QVERIFY(afterSleep->isChecked());
+    QCOMPARE(afterAll->checkState(), Qt::Checked);
+    afterAll->click();
+    QVERIFY(!afterFajr->isChecked());
+    QVERIFY(!afterSleep->isChecked());
+    QCOMPARE(afterAll->checkState(), Qt::Unchecked);
+    afterAll->click();
+    QVERIFY(afterFajr->isChecked());
+    QVERIFY(afterSleep->isChecked());
+    // A single row can still be switched back to its clock anchor.
+    afterSleep->setChecked(false);
+    QCOMPARE(afterAll->checkState(), Qt::PartiallyChecked);
     QCOMPARE(resume->value(), 10);
     QCOMPARE(offset->value(), 12);
     QVERIFY(cont->isChecked());
