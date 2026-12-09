@@ -6,6 +6,8 @@ All notable changes to Namaz are documented here.  The format is based on
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-09
+
 ### Added
 
 - A single switch on Preferences → Sunnah Reading ticks “After confirm” for
