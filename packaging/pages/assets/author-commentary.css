@@ -1,0 +1,136 @@
+/* ==========================================================================
+   Author commentary — a plain "?" in the comment header.
+   The button takes the place of comment-head-btn; clicking it opens the
+   analysis in a side panel. The panel shows text only and uses the same
+   surface, typography and spacing as the article card.
+   ========================================================================== */
+
+/* --- The "?" button ------------------------------------------------------- */
+
+.ac-node {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 28px;
+  margin-left: auto;
+  padding: 0;
+  color: var(--text-secondary);
+  font-family: var(--font);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ac-node:hover,
+.ac-node:focus-visible {
+  color: var(--accent-hover);
+  outline: none;
+}
+
+.ac-node.is-active {
+  color: var(--accent);
+}
+
+/* --- Side panel ----------------------------------------------------------- */
+
+.ac-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  transition: opacity 0.24s ease;
+}
+
+.ac-backdrop.is-open {
+  opacity: 1;
+}
+
+.ac-panel {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 81;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(460px, 100vw);
+  background: var(--surface);
+  box-shadow: -24px 0 48px rgba(0, 0, 0, 0.45);
+  color: var(--text);
+  transform: translateX(100%);
+  transition: transform 0.24s ease;
+}
+
+.ac-panel.is-open {
+  transform: none;
+}
+
+.ac-panel-head {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 12px 12px 0;
+}
+
+.ac-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.ac-close:hover,
+.ac-close:focus-visible {
+  background: var(--code-bg);
+  color: var(--accent-hover);
+  outline: none;
+}
+
+.ac-panel-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 4px 24px 32px;
+  font-size: 16px;
+  line-height: 1.56;
+  overscroll-behavior: contain;
+}
+
+.ac-panel-body p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  white-space: pre-line;
+}
+
+.ac-panel-body p + p {
+  margin-top: 24px;
+}
+
+.ac-panel-body a {
+  color: var(--accent);
+}
+
+.ac-panel-body a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 480px) {
+  .ac-panel-body {
+    padding: 4px 16px 28px;
+  }
+}
+
+@media print {
+  .ac-node,
+  .ac-backdrop,
+  .ac-panel {
+    display: none !important;
+  }
+}

@@ -1,168 +1,120 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Namaz — prayer times for Linux</title>
-  <meta name="description" content="Namaz is a free Linux app for Muslim prayer times, Qibla and the Hijri calendar.">
-  <link rel="icon" href="icon.png">
-  <style>
-    :root {
-      color-scheme: light dark;
-      --bg: #f7f7f8;
-      --fg: #1b1c1e;
-      --muted: #5f6368;
-      --card: #ffffff;
-      --accent: #2b6cb0;
-      --border: #dfe3e8;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #17181a;
-        --fg: #f0f1f2;
-        --muted: #a6abb2;
-        --card: #202226;
-        --accent: #7ab7ff;
-        --border: #34383e;
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--fg);
-      font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
-    }
-    main { max-width: 980px; margin: 0 auto; padding: 48px 20px 64px; }
-    header { text-align: center; margin-bottom: 40px; }
-    header img { width: 128px; height: 128px; }
-    h1 { font-size: 2.4rem; margin: 12px 0 4px; }
-    p.lead { color: var(--muted); font-size: 1.1rem; margin-top: 0; }
-    section { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px; margin: 22px 0; }
-    h2 { margin-top: 0; font-size: 1.35rem; }
-    pre { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; overflow-x: auto; }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-    a { color: var(--accent); }
-    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-    @media (max-width: 760px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }
-    .grid a {
-      display: block;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--card);
-      cursor: zoom-in;
-    }
-    .grid a:hover { border-color: var(--accent); }
-    .grid img { display: block; width: 100%; height: auto; border: 0; border-radius: 0; }
-    footer { text-align: center; color: var(--muted); font-size: .9rem; margin-top: 36px; }
-    dialog#lightbox { border: 0; padding: 0; background: transparent; max-width: 96vw; max-height: 96vh; }
-    dialog#lightbox::backdrop { background: rgba(0, 0, 0, .8); }
-    .lightbox-inner { display: flex; flex-direction: column; gap: 10px; }
-    #lightbox-img {
-      width: auto;
-      height: auto;
-      max-width: 94vw;
-      max-height: 86vh;
-      border-radius: 10px;
-      background: #111;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, .5);
-    }
-    .lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: #fff; font-size: .9rem; }
-    .lightbox-close {
-      border: 1px solid rgba(255, 255, 255, .35);
-      border-radius: 8px;
-      background: transparent;
-      color: #fff;
-      padding: 6px 12px;
-      font: inherit;
-      cursor: pointer;
-    }
-    .lightbox-close:hover { background: rgba(255, 255, 255, .12); }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Namaz: время молитв, Кибла и календарь хиджры на Rust и Qt 6 для Linux</title>
+<meta name="description" content="Под Linux не было приложения для намаза, которым можно пользоваться каждый день. Веб‑таймер в браузере, телефон на другом столе, Wine с программой, которая ломается...">
+<meta name="author" content="Ikhlasulov">
+<meta name="theme-color" content="#080808">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="assets/styles.css?v=20261209-03">
+<link rel="stylesheet" href="assets/author-commentary.css?v=20261209-02">
+<!-- discussion-head:start -->
+<link rel="alternate" type="application/json" href="discussion.json" title="Обсуждение в JSON">
+<link rel="alternate" type="application/json" href="assets/author-commentary.json" title="Авторский разбор комментариев в JSON">
+<!-- discussion-head:end -->
 </head>
 <body>
-<main>
-  <header>
-    <img src="icon.png" alt="Namaz">
-    <h1>Namaz</h1>
-    <p class="lead">Muslim prayer times, Qibla and Hijri calendar for Linux.<br>
-      Native Rust engine + Qt 6 Widgets.</p>
-  </header>
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><symbol id="i-vote" viewBox="0 0 24 24">
+      <path d="M12 3a1 1 0 0 1 .8.4l6 8A1 1 0 0 1 18 13h-3v7a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-7H6a1 1 0 0 1-.8-1.6l6-8c.203-.242.475-.4.8-.4m-4.001 8H11v8h2v-8h3l-4-5.334z"/>
+    </symbol><symbol id="i-favorite" viewBox="0 0 24 24">
+      <path d="M17 6a1 1 0 0 0-.898-.995L16 5H8a1 1 0 0 0-1 1v12.13l4.445-2.962c.351-.198.759-.234 1.11 0L17 18.131zm2 14c0 .784-.903 1.267-1.555.832L12 17.202l-5.445 3.63C5.903 21.267 5 20.784 5 20V6a3 3 0 0 1 3-3h8l.154.004A3 3 0 0 1 19 6z"/>
+    </symbol><symbol id="i-favorite-filled" viewBox="0 0 24 24">
+      <path d="M19 20c0 .784-.903 1.267-1.555.832L12 17.202l-5.445 3.63C5.903 21.267 5 20.784 5 20V6a3 3 0 0 1 3-3h8l.154.004A3 3 0 0 1 19 6z"/>
+    </symbol><symbol id="i-comments" viewBox="0 0 24 24">
+      <path d="M19 6c0-.5523-.4477-1-1-1H6c-.5523 0-1 .4477-1 1v12.749l2.8662-2.1494A3 3 0 0 1 9.667 16H18c.5523 0 1-.4477 1-1zm2 9c0 1.6569-1.3431 3-3 3H9.667a1.002 1.002 0 0 0-.6006.2002l-3.2666 2.4502A1.75 1.75 0 0 1 4.75 21C3.7835 21 3 20.2165 3 19.25V6c0-1.6569 1.3431-3 3-3h12c1.6569 0 3 1.3431 3 3z"/>
+    </symbol><symbol id="i-views" viewBox="0 0 24 24">
+      <path d="M12 4c4.234 0 6.9928 1.9217 8.6699 3.8428.9642 1.1045 1.835 2.4415 2.2832 3.8535a1.007 1.007 0 0 1 0 .6074c-.4485 1.4128-1.3182 2.7481-2.2832 3.8535C18.9928 18.0783 16.234 20 12 20s-6.9928-1.9217-8.67-3.8428C2.3072 14.9854 1.671 13.7 1.047 12.3037a1.007 1.007 0 0 1 0-.6074c.4482-1.412 1.319-2.749 2.2832-3.8535C5.0072 5.9217 7.766 4 12 4m0 2C8.4565 6 6.2153 7.5785 4.837 9.1572c-.9988 1.144-1.5484 2.304-1.7686 2.8428.2202.5388.7698 1.6988 1.7685 2.8428C6.2153 16.4215 8.4565 18 12 18s5.7847-1.5785 7.1631-3.1572c.9985-1.1437 1.5473-2.3038 1.7676-2.8428-.2203-.539-.7691-1.6991-1.7676-2.8428C17.7847 7.5785 15.5435 6 12 6m0 2c2.2091 0 4 1.7909 4 4s-1.7909 4-4 4-4-1.7909-4-4 1.7909-4 4-4m0 2c-1.1046 0-2 .8954-2 2s.8954 2 2 2 2-.8954 2-2-.8954-2-2-2"/>
+    </symbol><symbol id="i-complexity" viewBox="0 0 24 24">
+      <path d="M20 14c0-4.4183-3.5817-8-8-8s-8 3.5817-8 8c0 1.2497.3493 2.4556.8955 3.5547.2458.4945.0442 1.095-.4502 1.3408s-1.095.0442-1.3408-.4502C2.453 17.1346 2 15.6239 2 14 2 8.4772 6.4772 4 12 4s10 4.4772 10 10c0 1.6239-.4531 3.1346-1.1045 4.4453-.2458.4944-.8463.696-1.3408.4502s-.696-.8463-.4502-1.3408C19.6507 16.4556 20 15.2497 20 14m-7 0c0-.5523-.4477-1-1-1s-1 .4477-1 1 .4477 1 1 1 1-.4477 1-1m2 0c0 1.6569-1.3431 3-3 3s-3-1.3431-3-3c0-.4628.1078-.8996.295-1.291l-1.502-1.502c-.3905-.3905-.3906-1.0235 0-1.414s1.0235-.3905 1.414 0l1.502 1.5019C11.1004 11.1078 11.5372 11 12 11c1.6569 0 3 1.3431 3 3"/>
+    </symbol><symbol id="i-clock" viewBox="0 0 24 24">
+      <path d="M20 12c0-4.4183-3.5817-8-8-8s-8 3.5817-8 8 3.5817 8 8 8 8-3.5817 8-8m-9-4c0-.5523.4477-1 1-1s1 .4477 1 1v3.8066l3.3516 1.2569c.5169.194.7788.771.5849 1.2881-.194.5169-.771.7788-1.2881.5849l-4-1.5A1 1 0 0 1 11 12.5zm11 4c0 5.5228-4.4772 10-10 10S2 17.5228 2 12 6.4772 2 12 2s10 4.4772 10 10"/>
+    </symbol><symbol id="i-pencil" viewBox="0 0 24 24">
+      <path d="M0 21.9999v-7.1718c0-.5304.211-1.0391.586-1.4141l11.9999-12c.781-.7808 2.0472-.7808 2.8282 0l7.1718 7.1719c.7809.781.7809 2.0471 0 2.8281l-12 12-.1464.1328a2 2 0 0 1-1.2676.4531H2c-1.0841-.057-2-.8672-2-2m4-6.3437v4.3437h4.3438l10-10L14 5.6562z"/>
+    </symbol><symbol id="i-pinned" viewBox="0 0 24 24">
+      <path d="M14.2929 3.2929c.3905-.3905 1.0235-.3905 1.4141 0l5 5c.3905.3905.3905 1.0235 0 1.414-.3906.3906-1.0236.3906-1.4141 0l-.2256-.2255-3.9424 4.7304.628 1.8858a2 2 0 0 1-.4825 2.0469l-.8564.8554c-.781.781-2.0471.781-2.8281 0l-2.586-2.5859-4.293 4.293c-.3905.3905-1.0235.3905-1.414 0s-.3905-1.0236 0-1.4141l4.293-4.293-2.586-2.5859c-.781-.781-.781-2.0471 0-2.8281l.8555-.8565a2 2 0 0 1 2.0469-.4824l1.8857.628 4.7295-3.9434-.2246-.2246c-.3905-.3906-.3905-1.0236 0-1.4141m-3.2246 7.1182a2.001 2.001 0 0 1-1.9131.3613l-1.8848-.6279-.8564.8554 6.5859 6.586.8555-.8565-.6279-1.8847a2 2 0 0 1 .3613-1.9131l4.0576-4.8711-1.708-1.708z"/>
+    </symbol><symbol id="i-small-arrow" viewBox="0 0 24 24">
+      <path d="M13.539,9.879L17.782,14.121L16.368,15.536L12.125,11.293L7.882,15.536L6.468,14.121L10.711,9.879L12.125,8.464L13.539,9.879Z" />
+    </symbol><symbol id="i-dots" viewBox="0 0 24 24">
+      <path d="M12 13C12.5523 13 13 12.5523 13 12C13 11.4477 12.5523 11 12 11C11.4477 11 11 11.4477 11 12C11 12.5523 11.4477 13 12 13Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M19 13C19.5523 13 20 12.5523 20 12C20 11.4477 19.5523 11 19 11C18.4477 11 18 11.4477 18 12C18 12.5523 18.4477 13 19 13Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M5 13C5.55228 13 6 12.5523 6 12C6 11.4477 5.55228 11 5 11C4.44772 11 4 11.4477 4 12C4 12.5523 4.44772 13 5 13Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol><symbol id="i-rss" viewBox="0 0 24 24">
+      <path d="M3 19c0-1.1046.8954-2 2-2s2 .8954 2 2-.8954 2-2 2-2-.8954-2-2M19 20a15 15 0 0 0-4.3936-10.6064A15 15 0 0 0 4 5c-.5523 0-1-.4477-1-1s.4477-1 1-1a17 17 0 0 1 12.0205 4.9795A17 17 0 0 1 21 20c0 .5523-.4477 1-1 1s-1-.4477-1-1M12 20a8 8 0 0 0-2.3428-5.6572A8 8 0 0 0 4 12c-.5523 0-1-.4477-1-1s.4477-1 1-1c2.6522 0 5.196 1.0533 7.0713 2.9287A10 10 0 0 1 14 20c0 .5523-.4477 1-1 1s-1-.4477-1-1"/>
+    </symbol><symbol id="i-share" viewBox="0 0 24 24" >
+      <path d="M22 12c0 .3201-.1272.6271-.3535.8535l-7.6289 7.6289c-.3501.3159-.7686.5176-1.25.5176-.999-.0001-1.721-.809-1.7676-1.7676V16c-2.7579 0-5.2793 1.5587-6.5127 4.0254-.2881.5762-.6976 1.0044-1.378.9678C2.4864 20.9297 2 20.4035 2 19.7637v-2.2051C2 12.6781 5.653 8.5702 10.5 8h.5V4.7676C11.0001 3.7914 11.7914 3 12.7676 3c.4687 0 .9185.1862 1.25.5176l7.6289 7.6289c.2263.2264.3535.5334.3535.8535m-9-2h-2.3623c-3.665.4778-6.4459 3.5114-6.628 7.1758C5.7478 15.1861 8.2838 14 11 14h2v4.6719L19.6719 12 13 5.3281z"/>
+    </symbol></defs></svg>
+<div class="page">
+<main class="container">
+<article class="article-card">
+<div class="article-inner">
+<header class="article-header">
+<div class="meta">
+<a class="avatar" href="https://habr.com/ru/users/Ikhlasulov/" target="_blank" rel="noopener noreferrer" aria-label="Профиль Ikhlasulov"><img src="assets/img/avatars/ikhlasulov.webp" alt="" width="24" height="24" loading="lazy"></a>
+<div class="meta-user">
+<a class="author" href="https://habr.com/ru/users/Ikhlasulov/" target="_blank" rel="noopener noreferrer">Ikhlasulov</a>
+<span class="date"><time datetime="2026-12-05T11:56:08+00:00" data-timestamp="1796471768" title="2026-12-05, 11:56">5 дек в 11:56</time></span>
+</div>
+</div>
+<h1 class="article-title"><span>Namaz: время молитв, Кибла и календарь хиджры на Rust и Qt 6 для Linux</span></h1>
+<div class="stats">
+<span class="stat stat-complexity" data-label="Сложность" title="Уровень сложности: Простой" aria-label="Уровень сложности: Простой"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><title>Уровень сложности</title><use href="#i-complexity"></use></svg>Простой</span>
+<span class="stat stat-reading" data-label="Время чтения" title="Время чтения: 4 мин" aria-label="Время чтения: 4 мин"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><title>Время чтения</title><use href="#i-clock"></use></svg>4 мин</span>
+<span class="stat stat-views" data-label="Просмотры" title="Просмотры: 9337" aria-label="Просмотры: 9337"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><title>Охват и читатели</title><use href="#i-views"></use></svg>9.3K</span>
+</div>
+<div class="hubs"><span class="hub"><span class="hub-text">Rust <span class="hub-star" title="Профильный хаб">*</span></span></span><span class="hub"><span class="hub-text">C++ <span class="hub-star" title="Профильный хаб">*</span></span></span><span class="hub"><span class="hub-text">Qt <span class="hub-star" title="Профильный хаб">*</span></span></span><span class="hub"><span class="hub-text">Linux <span class="hub-star" title="Профильный хаб">*</span></span></span><span class="hub"><span class="hub-text">Open source <span class="hub-star" title="Профильный хаб">*</span></span></span></div>
+<div class="labels"><span class="label">Обзор</span></div>
+</header>
+<section class="article-body" id="article-body" data-section="article" aria-label="Текст статьи">
+<p>Под Linux не было приложения для намаза, которым можно пользоваться каждый день. Веб‑таймер в браузере, телефон на другом столе, <code>Wine</code> с программой, которая ломается на переходе летнего времени, поэтому я написал <code>Namaz</code>.</p><p><code>Namaz</code> считает время пяти обязательных молитв по координатам, методу расчёта, мазхабу и правилам для высоких широт, показывает Киблу и календарь хиджры, играет азан, напоминает об икаме, висит в трее и интегрируется с KDE. Написан на <code>Rust</code> и <code>Qt 6 Widgets</code>, распространяется под <code>GPL-3.0-or-later</code>.</p><figure class="full-width"><img alt="Дневной экран Namaz" decoding="async" height="660" loading="lazy" src="assets/img/namaz-day.webp" title="Дневной экран Namaz" width="920"/><figcaption>Дневной экран Namaz</figcaption></figure><p>Мне было важно, чтобы расчёт шёл локально и приложение не требовало аккаунта. База городов <code>GeoNames cities5000</code> (<code>CC BY 4.0</code>) лежит рядом, интернет нужен только для необязательной проверки обновлений.</p><p>На нём видно, какая молитва идёт сейчас, сколько до следующей и куда смотреть для Киблы. Рядом времена всех молитв на день, восход и дата по календарю хиджры.</p><p>В месяце и году те же данные собраны в таблицы. Их можно экспортировать в <code>PDF</code> или <code>CSV</code>, в том числе в Outlook CSV. Методы расчёта: <code>Custom</code>, <code>Egyptian</code>, <code>ISNA</code>, <code>MWL</code>, <code>Umm al-Qura</code>, <code>Karachi</code>, <code>Kemenag/MUIS</code> для Индонезии и Сингапура и ещё несколько. Для Асра переключается мазхаб <code>Standard</code>/<code>Hanafi</code>. Для высоких широт есть правила на случай, когда Солнце не опускается ниже нужного угла. Переходы летнего времени и ручная поправка учтены.</p><figure class="full-width"><img alt="Настройки молитв в Namaz" decoding="async" height="752" loading="lazy" src="assets/img/namaz-settings.webp" title="Настройки молитв в Namaz" width="846"/><figcaption>Настройки молитв в Namaz</figcaption></figure><p>Азан, напоминания до и после молитвы и икама (второй призыв перед молитвой) настраиваются отдельно для каждой молитвы. Можно использовать встроенные записи, свои файлы или папку, из которой приложение выберет запись. Есть компас Киблы с истинным азимутом и сторонами света, автозапуск, уведомления, <code>D-Bus API</code> для скриптов и панелей, поддержка блокировщика экрана KDE и полноэкранный режим для мечети. В трее видно время следующей молитвы. Когда оно наступает, <code>Namaz</code> показывает уведомление и играет азан, если он включён.</p><p>Журнал ведёт пять обязательных молитв и Витр (дополнительную ночную молитву), который отмечается в начале последней трети ночи. У каждой молитвы есть окно: начало и дедлайн. Внутри окна запись можно подтвердить или пропустить. Если окно закрылось, а запись осталась в ожидании, она становится пропущенной. Пропуск увеличивает долг кады (возмещение пропущенных молитв). Отдельная запись о восполнении его уменьшает, а статус «восполнен» не добавляет долг: пропуск и компенсация гасят друг друга. Историю можно искать, редактировать, чистить по сроку хранения и экспортировать в <code>CSV</code>.</p><figure class="full-width"><img alt="Экран журнала Namaz" decoding="async" height="660" loading="lazy" src="assets/img/namaz-journal.webp" title="Экран журнала Namaz" width="920"/><figcaption>Экран журнала Namaz</figcaption></figure><p>Журнал я делал для себя, чтобы видеть долг кады. Он хранит снимок времён каждой молитвы, поэтому смена города или метода расчёта не переписывает историю. Напоминание журнала приходит через системные уведомления с кнопками «Подтвердить» и «Пропустить» и повторяется, пока молитва не отмечена. Азан при этом не перезапускается. Журнал работает, пока <code>Namaz</code> запущен в окне или в трее; отдельного демона нет.</p><p>Ядро на <code>Rust</code> не зависит от Qt. Расчёт времени молитв — чистая функция от координат, даты и настроек, её можно тестировать без интерфейса. В основе <code>crates/prayer-core</code> лежит порт Islamic Times Library от Arabeyes и Thamer Mahmoud (<code>LGPL-2.1-or-later</code>). Оригинальные C‑исходники остаются в <code>third_party/itl</code> как эталон, а <code>scripts/diff-itl.sh</code> сравнивает обе реализации на случайных координатах, датах и методах. Интерфейс на <code>Qt 6 Widgets</code> общается с ядром через небольшой <code>C ABI</code> и <code>JSON</code>. Конфиг лежит в <code>$XDG_CONFIG_HOME/namaz/config.toml</code>, журнал в <code>$XDG_DATA_HOME/namaz/tracker.json</code>, запись атомарная.</p><p><code>Qt Widgets</code> я выбрал потому, что мне нужен был рабочий трей, <code>D-Bus</code>, системные уведомления, печать в <code>PDF</code> и KDE‑блокировщик. <code>Electron</code> для приложения, которое должно висеть в трее и открываться мгновенно, я не рассматривал. <code>Rust</code> в ядре дал отдельную тестируемую часть и сборку без Qt. Интерфейс следует рекомендациям KDE HIG, поэтому в Plasma он выглядит как часть системы.</p><p>Проект вырос из <code>Salaat Time 3.0</code>, закрытой программы без исходников. В расчёте времени там были ошибки, а свободной замены не было. Код я не переносил. <code>Namaz</code> написан с нуля. Идею журнала взял у <code>Dosage</code>, код тоже написал заново.</p><p>Приложение только для Linux. Оно завязано на трей, <code>D-Bus</code>, уведомления и KDE‑блокировщик, и порт на другие ОС будет другим проектом по объёму работы. Интерфейс пока на английском и русском, строки вынесены в <code>.ts</code>‑файлы. Настройки и журнал хранятся локально, синхронизации между устройствами нет. Расписание мечети может отличаться. Методы, углы и высокие широты дают разные результаты, поэтому настройки лучше сверить с местным расписанием.</p><p>Ставится через <code>Flatpak</code>. Репозиторий подписан и обновляется через <code>flatpak update</code> или центр приложений.</p><pre><code class="bash">flatpak remote-add <span class="tok-flag">--if-not-exists</span> <span class="tok-flag">--user</span> namaz \    https://ikhlasulov.github.io/namaz/namaz.flatpakrepo
+flatpak install <span class="tok-flag">--user</span> namaz io.github.ikhlasulov.Namaz
+flatpak run io.github.ikhlasulov.Namaz
+</code></pre><p><code>AppImage</code> и портативный архив лежат в релизах. <code>AppImage</code> умеет обновлять себя сам, но ему нужен доступ к файлу, который он заменяет. Портативному архиву нужен системный <code>Qt 6</code>.</p><p>Сборка из исходников:</p><pre><code class="bash"><span class="tok-command">git</span> clone https://github.com/ikhlasulov/namaz.git
+<span class="tok-command">cd</span> namaz
+cmake <span class="tok-flag">-S</span> ui <span class="tok-flag">-B</span> ui/build <span class="tok-flag">-DCMAKE_BUILD_TYPE</span><span class="tok-op">=</span>Release
+cmake <span class="tok-flag">--build</span> ui/build <span class="tok-flag">-j</span><span class="tok-string">"</span><span class="tok-subst">$(nproc)</span><span class="tok-string">"</span>
+./ui/build/namaz</code></pre><p>Нужны <code>Rust 1.92+</code>, <code>CMake 3.21+</code>, <code>Ninja</code>, <code>Qt 6.5+</code> с <code>Widgets</code>, <code>DBus</code>, <code>Network</code>, <code>PrintSupport</code> и <code>LinguistTools</code>, а также заголовки <code>ALSA</code>. Список пакетов для Fedora, Ubuntu и Arch есть в <code>README</code>.</p><p><a class="text-link" href="https://github.com/ikhlasulov/namaz" rel="noopener">GitHub — ikhlasulov/namaz</a>: Namaz — prayer times, Qibla and Hijri calendar for Linux (Rust + Qt 6)</p><p>Если найдёте ошибку в расчёте, приложите координаты, дату, метод, мазхаб и ожидаемое время. Баги, переводы и примеры интеграции с <code>Waybar</code> приветствуются.</p>
+</section>
+<div class="article-meta">
+<div class="meta-list"><span class="meta-label">Теги:</span><span class="meta-item"><span class="meta-link">namaz</span></span><span class="meta-item"><span class="meta-link">kde</span></span><span class="meta-item"><span class="meta-link">qt</span></span><span class="meta-item"><span class="meta-link">linux</span></span><span class="meta-item"><span class="meta-link">rust</span></span><span class="meta-item"><span class="meta-link">open-source</span></span></div>
+<div class="meta-list"><span class="meta-label">Хабы:</span><span class="meta-item"><span class="meta-link">Rust</span></span><span class="meta-item"><span class="meta-link">C++</span></span><span class="meta-item"><span class="meta-link">Qt</span></span><span class="meta-item"><span class="meta-link">Linux</span></span><span class="meta-item"><span class="meta-link">Open source</span></span></div>
+</div>
+</div>
+<div class="article-actions">
+<div class="action-vote" data-base="14" data-label="Рейтинг статьи" title="Рейтинг статьи: +14" aria-label="Рейтинг статьи: +14">
+<button class="vote-btn up" type="button" title="Нравится" aria-label="Нравится" aria-pressed="false"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-vote"></use></svg></button>
+<span class="vote-score positive" data-label="Рейтинг статьи" aria-label="Рейтинг статьи: +14">+14</span>
+<button class="vote-btn down" type="button" title="Не нравится" aria-label="Не нравится" aria-pressed="false"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-vote"></use></svg></button>
+</div>
+<button class="action-btn bookmark-btn" type="button" data-article-bookmark data-count="5" data-label="Закладки" title="Добавить в закладки" aria-label="Добавить в закладки" aria-pressed="false"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-favorite"></use></svg><span class="action-count" data-label="Количество закладок" title="Количество пользователей, добавивших публикацию в закладки">5</span></button>
+<button class="action-btn share-btn" type="button" title="Поделиться" aria-label="Поделиться"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-share"></use></svg></button>
+<span class="action-btn comments-link" data-label="Комментарии" data-target="discussion-thread" title="Комментарии: 75" aria-label="Комментарии: 75"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-comments"></use></svg><span class="action-count" data-label="Количество комментариев">75</span></span>
+</div>
+</article>
+<section class="comments-card" id="discussion-thread" data-section="discussion" data-comments-count="75" aria-labelledby="comments-title">
+<header class="comments-header">
+<h2 class="comments-title" id="comments-title"><span id="comments"></span>Комментарии <span class="comments-count" data-label="Количество комментариев" aria-label="Количество комментариев: 75">75</span></h2>
+<p class="comments-karma">Голоса за травлю аннулированы. Рейтинги пересчитаны.</p>
+<div class="comments-actions">
+<a class="comments-json" href="discussion.json" type="application/json" title="Машиночитаемое обсуждение: id, parent_id, author, date, content, analysis" aria-label="Обсуждение в JSON">JSON</a>
+<button class="comments-rss" type="button" data-rss-url="https://github.com/ikhlasulov/namaz/releases.atom" title="Скопировать ссылку на RSS" aria-label="Скопировать ссылку на RSS"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-rss"></use></svg></button>
+</div>
+</header>
+<div class="comments-tree" data-comments-src="comments.json" data-comments-format="nested" aria-busy="true">
 
-  <section>
-    <h2>Install with Flatpak</h2>
-    <pre><code>flatpak remote-add --if-not-exists --user namaz \
-  https://ikhlasulov.github.io/namaz/namaz.flatpakrepo
-flatpak install --user namaz io.github.ikhlasulov.Namaz
-flatpak run io.github.ikhlasulov.Namaz</code></pre>
-    <p>Updates arrive through <code>flatpak update</code> or your software centre.</p>
-  </section>
-
-  <section>
-    <h2>Other formats</h2>
-    <p>AppImage and portable archives are available on the
-      <a href="https://github.com/ikhlasulov/namaz/releases">Releases page</a>.</p>
-    <p><a href="https://github.com/ikhlasulov/namaz">Source code and documentation</a></p>
-  </section>
-
-  <section>
-    <h2>Screenshots</h2>
-    <p class="lead" style="font-size: .95rem">Click a screenshot to see it full size.</p>
-    <div class="grid">
-      <a href="screenshots/day.png" data-caption="Day view"><img src="screenshots/day.png" alt="Day view" loading="lazy"></a>
-      <a href="screenshots/journal.png" data-caption="Prayer journal"><img src="screenshots/journal.png" alt="Prayer journal" loading="lazy"></a>
-      <a href="screenshots/month.png" data-caption="Month view"><img src="screenshots/month.png" alt="Month view" loading="lazy"></a>
-      <a href="screenshots/year.png" data-caption="Year view"><img src="screenshots/year.png" alt="Year view" loading="lazy"></a>
-      <a href="screenshots/settings.png" data-caption="Prayer settings"><img src="screenshots/settings.png" alt="Prayer settings" loading="lazy"></a>
-      <a href="screenshots/preferences.png" data-caption="Preferences"><img src="screenshots/preferences.png" alt="Preferences" loading="lazy"></a>
-      <a href="screenshots/masjid.png" data-caption="Masjid screen"><img src="screenshots/masjid.png" alt="Masjid screen" loading="lazy"></a>
-    </div>
-  </section>
-
-  <footer>
-    <p>Namaz is free software under the GNU GPL v3 or later. Author: Ikhlasulov.</p>
-    <p>Inspired by Salaat Time 3.0. Independent project, not affiliated with it.</p>
-  </footer>
+</div>
+<noscript><p class="comments-note">Комментарии загружаются скриптом. Машиночитаемая версия: <a href="discussion.json">discussion.json</a>. Авторский разбор комментариев: <a href="assets/author-commentary.json">author-commentary.json</a>.</p></noscript>
+</section>
 </main>
-
-<dialog id="lightbox" aria-label="Screenshot">
-  <div class="lightbox-inner">
-    <img id="lightbox-img" alt="">
-    <div class="lightbox-bar">
-      <span id="lightbox-caption"></span>
-      <button class="lightbox-close" id="lightbox-close" type="button">Close</button>
-    </div>
-  </div>
-</dialog>
-<script>
-  (function () {
-    const dialog = document.getElementById('lightbox');
-    const image = document.getElementById('lightbox-img');
-    const caption = document.getElementById('lightbox-caption');
-    document.querySelectorAll('.grid a').forEach(function (link) {
-      link.addEventListener('click', function (event) {
-        event.preventDefault();
-        image.src = link.getAttribute('href');
-        image.alt = link.getAttribute('data-caption') || '';
-        caption.textContent = link.getAttribute('data-caption') || '';
-        if (typeof dialog.showModal === 'function') {
-          dialog.showModal();
-        } else {
-          window.open(link.href, '_blank', 'noopener');
-        }
-      });
-    });
-    document.getElementById('lightbox-close').addEventListener('click', function () { dialog.close(); });
-    dialog.addEventListener('click', function (event) {
-      const rect = dialog.getBoundingClientRect();
-      if (event.clientX < rect.left || event.clientX > rect.right ||
-          event.clientY < rect.top || event.clientY > rect.bottom) {
-        dialog.close();
-      }
-    });
-  })();
-</script>
+</div>
+<div class="lightbox" hidden><img src="" alt=""></div>
+<div class="toast" role="status" aria-live="polite"></div>
+<script src="assets/app.js?v=20261208-01"></script>
+<script src="assets/author-commentary.js?v=20261209-02"></script>
 </body>
 </html>

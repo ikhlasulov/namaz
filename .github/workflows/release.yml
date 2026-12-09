@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      pages_only:
+        description: "Deploy the site without rebuilding the app"
+        type: boolean
+        default: false
 
 concurrency:
   group: release-${{ github.ref }}
@@ -35,6 +40,7 @@ jobs:
 
   flatpak:
     name: Flatpak (${{ matrix.arch }})
+    if: ${{ !inputs.pages_only }}
     needs: prepare
     strategy:
       fail-fast: false
@@ -86,6 +92,7 @@ jobs:
 
   portable:
     name: Portable (${{ matrix.arch }})
+    if: ${{ !inputs.pages_only }}
     needs: prepare
     strategy:
       fail-fast: false
@@ -135,6 +142,7 @@ jobs:
 
   appimage:
     name: AppImage (${{ matrix.arch }})
+    if: ${{ !inputs.pages_only }}
     needs: prepare
     strategy:
       fail-fast: false
@@ -194,7 +202,7 @@ jobs:
     # A failed AppImage build (the tools are downloaded from a third-party
     # GitHub release) must not hide the Flatpak and portable archives.
     if: >-
-      always() && needs.prepare.result == 'success' &&
+      !inputs.pages_only && always() && needs.prepare.result == 'success' &&
       needs.flatpak.result == 'success' && needs.portable.result == 'success'
     runs-on: ubuntu-24.04
     steps:
@@ -232,11 +240,12 @@ jobs:
           files: dist/*
 
   pages:
-    name: Publish signed Flatpak repository
-    needs: [prepare, flatpak]
+    name: Publish Pages site
+    needs: [prepare]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -244,6 +253,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Check the site data is in sync
+        run: ./scripts/check-pages-data.py
       - name: Install flatpak and ostree
         run: |
           # The Azure package mirror occasionally fails to resolve on the
@@ -261,13 +272,30 @@ jobs:
           done
           exit 1
       - uses: actions/download-artifact@v4
+        if: ${{ !inputs.pages_only }}
         with:
           name: flatpak-repo-x86_64
           path: repo-x86_64
       - uses: actions/download-artifact@v4
+        if: ${{ !inputs.pages_only }}
         with:
           name: flatpak-repo-aarch64
           path: repo-aarch64
+      - name: Download the latest signed repositories
+        if: ${{ inputs.pages_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Pick the run that produced the newest non-expired Flatpak
+          # repository, not just the newest successful workflow run: a
+          # pages-only run has no Flatpak artifacts.
+          run_id="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=flatpak-repo-x86_64&per_page=100" \
+            --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .workflow_run.id')"
+          test -n "$run_id"
+          gh run download "$run_id" -n flatpak-repo-x86_64 -D repo-x86_64
+          gh run download "$run_id" -n flatpak-repo-aarch64 -D repo-aarch64
       - name: Import Flatpak signing key
         env:
           GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
@@ -323,7 +351,7 @@ jobs:
           cp README/day.png README/journal.png README/month.png README/year.png \
              README/settings.png README/preferences.png README/masjid.png \
              pages/screenshots/
-          cp packaging/pages/index.html pages/index.html
+          cp -a packaging/pages/. pages/
           touch pages/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
