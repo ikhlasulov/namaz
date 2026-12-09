@@ -134,7 +134,8 @@ svg {
 /* --- Layout --------------------------------------------------------------- */
 
 .page {
-  padding: 24px 0 60px;
+  /* Same breathing room above the article and below the last comment. */
+  padding: 24px 0;
 }
 
 .container {
