@@ -25,6 +25,14 @@ namespace {
 int s_timeFormat = 0;
 }
 
+QByteArray instanceCommand(const QStringList &arguments) {
+    const QByteArray forwarded = arguments.join(QLatin1Char('\n')).toUtf8();
+    // A menu click forwards no arguments.  The running instance reads the
+    // socket only when data arrives, so an empty payload would do nothing at
+    // all; "show" is the command that restores the existing window.
+    return forwarded.isEmpty() ? QByteArrayLiteral("show") : forwarded;
+}
+
 QIcon appIcon() {
     QIcon icon = QIcon::fromTheme(QStringLiteral("io.github.ikhlasulov.Namaz"));
     // A theme lookup can return a non-null QIcon with no actual pixmaps when

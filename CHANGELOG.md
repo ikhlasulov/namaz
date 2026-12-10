@@ -6,6 +6,16 @@ All notable changes to Namaz are documented here.  The format is based on
 
 ## [Unreleased]
 
+## [1.6.3] - 2026-12-11
+
+### Fixed
+
+- Starting Namaz from the application menu while an instance is already
+  running now brings that window back instead of doing nothing.  A launcher
+  click passes no arguments, and the empty message never reached the running
+  instance; the second launch now sends an explicit "show" command, so a
+  window hidden to the tray or minimized comes back on screen.
+
 ## [1.6.2] - 2026-12-11
 
 ### Fixed

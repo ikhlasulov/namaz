@@ -22,6 +22,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QKeySequence>
@@ -115,6 +117,7 @@ private slots:
     void journalTodayEnablesConfirmWhenPrayerStarts();
     void windowRestoresSavedTab();
     void showFromTrayKeepsWindowState();
+    void secondLaunchRestoresTheRunningWindow();
     void cityCountryMatchHandlesCompoundNames();
     void updateCheckerComparesVersions();
     void updateCheckerParsesRelease();
@@ -817,6 +820,39 @@ void DialogTest::showFromTrayKeepsWindowState() {
     QVERIFY(window.isVisible());
     QVERIFY(window.isMaximized());
     window.close();
+}
+
+void DialogTest::secondLaunchRestoresTheRunningWindow() {
+    // A launcher click forwards no arguments.  The running instance reads the
+    // socket only when data arrives, so an empty payload made the icon look
+    // dead; the command has to be non-empty.
+    QCOMPARE(Ui::instanceCommand({}), QByteArrayLiteral("show"));
+    QCOMPARE(Ui::instanceCommand({QStringLiteral("--tab"), QStringLiteral("1")}),
+             QByteArrayLiteral("--tab\n1"));
+
+    const QString name = QStringLiteral("namaz-test-second-launch-%1")
+                             .arg(QCoreApplication::applicationPid());
+    QLocalServer::removeServer(name);
+    QLocalServer server;
+    QVERIFY(server.listen(name));
+    QLocalSocket client;
+    client.connectToServer(name);
+    QVERIFY(client.waitForConnected(1000));
+    client.write(Ui::instanceCommand({}));
+    client.flush();
+    // waitForBytesWritten() may already report false because the payload was
+    // written synchronously; the delivery is what matters here.
+    client.waitForBytesWritten(1000);
+    // This is the part the old code failed: the connection existed but
+    // carried nothing, so the server never woke up.
+    QVERIFY(server.waitForNewConnection(1000));
+    QLocalSocket *connection = server.nextPendingConnection();
+    QVERIFY(connection);
+    QVERIFY(connection->waitForReadyRead(1000));
+    QCOMPARE(connection->readAll(), QByteArrayLiteral("show"));
+    delete connection;
+    server.close();
+    QLocalServer::removeServer(name);
 }
 
 void DialogTest::cityCountryMatchHandlesCompoundNames() {

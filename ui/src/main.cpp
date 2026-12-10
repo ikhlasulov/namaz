@@ -229,7 +229,10 @@ int main(int argc, char *argv[]) {
         QLocalSocket socket;
         socket.connectToServer(serverName);
         if (socket.waitForConnected(300)) {
-            socket.write(args.mid(1).join(QLatin1Char('\n')).toUtf8());
+            // A launcher click carries no arguments; the explicit "show"
+            // command keeps the payload non-empty so the running instance
+            // actually receives it and raises its window.
+            socket.write(Ui::instanceCommand(args.mid(1)));
             socket.flush();
             socket.waitForBytesWritten(300);
             return 0;
@@ -290,6 +293,9 @@ int main(int argc, char *argv[]) {
                         } else if (command.contains(QStringLiteral("--masjid"))) {
                             window.showMasjid();
                         } else {
+                            // The launcher sends the explicit "show" command
+                            // (see Ui::instanceCommand); any other payload
+                            // without a switch also just restores the window.
                             window.showFromTray();
                         }
                     };

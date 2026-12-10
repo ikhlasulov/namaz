@@ -271,6 +271,13 @@ appear.
   announcement is informational and must leave the reminder on screen, because
   the repeat budget may already be spent when the reading starts.  Guard test:
   `sunnahAnnouncementKeepsTheJournalReminder`.
+- **A second launch restores the running window.** Namaz is single-instance
+  over a per-user `QLocalSocket` (`io.github.ikhlasulov.Namaz-$USER`).  A
+  launcher click passes no arguments, so `Ui::instanceCommand()` replaces an
+  empty payload with the explicit `show` command: the socket must carry at
+  least one byte, because the running instance only reacts to `readyRead` and
+  an empty write looks like a dead icon.  Guard test:
+  `secondLaunchRestoresTheRunningWindow`.
 - **Flatpak icon theme.** The manifest must install
   `/usr/share/icons/hicolor/index.theme` as
   `/app/share/icons/hicolor/index.theme`.  Without it Qt cannot resolve

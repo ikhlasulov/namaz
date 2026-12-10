@@ -1,10 +1,12 @@
 #pragma once
 
+#include <QByteArray>
 #include <QColor>
 #include <QFont>
 #include <QIcon>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 class QFormLayout;
 class QGridLayout;
@@ -15,6 +17,14 @@ class QDialogButtonBox;
 class QMessageBox;
 
 namespace Ui {
+
+// Payload a second launch writes to the running instance's local socket.
+//
+// The running instance only reacts to a connection that carries data, so a
+// launcher click (which passes no arguments) must not produce an empty
+// payload: it would open the socket, send nothing and look like a dead icon.
+// The explicit "show" command brings the existing window back.
+QByteArray instanceCommand(const QStringList &arguments);
 
 // Give OK/Apply/Cancel the interface language explicitly.  The platform theme
 // inside Flatpak does not necessarily use Qt's own translation catalogues, so
