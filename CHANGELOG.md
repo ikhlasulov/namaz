@@ -6,6 +6,23 @@ All notable changes to Namaz are documented here.  The format is based on
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-11
+
+### Fixed
+
+- The Friday As-Sajda/Al-Insan reading no longer starts a second reading
+  after the regular Fajr surahs.  The old preset waited 20 minutes from the
+  confirmation, which outlived the ~6-minute Fajr reading; the Friday surahs
+  then began on their own and repeated the isti'adha/Bismillah after a
+  silence.  Both items now share the Fajr moment, so the Friday tracks are
+  appended to the reading that is already playing and the whole group keeps a
+  single intro.  Existing configurations are migrated automatically.
+
+### Changed
+
+- A Friday Fajr reading that starts on its own (the regular "After Fajr" row
+  is switched off) is announced as "Friday Fajr" instead of plain "Fajr".
+
 ## [1.6.1] - 2026-12-09
 
 ### Added

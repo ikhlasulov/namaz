@@ -137,7 +137,9 @@ pub struct Config {
     pub sunnah_continue_minutes: i32,
     /// Schema version of the sunnah schedule.  Version 2 moved the readings
     /// after the obligatory prayers to the journal confirmation time; version
-    /// 3 moved the Friday Al-Kahf reading from Fajr to Dhuhr.
+    /// 3 moved the Friday Al-Kahf reading from Fajr to Dhuhr; version 4 moved
+    /// the Friday As-Sajda/Al-Insan reading onto the regular Fajr moment so
+    /// both form one reading with a single isti'adha.
     pub sunnah_schedule_version: u32,
     pub sunnah_items: Vec<sunnah::SunnahItem>,
 }
@@ -222,7 +224,7 @@ impl Default for Config {
             sunnah_resume_minutes: 10,
             sunnah_continue_after_restart: true,
             sunnah_continue_minutes: 60,
-            sunnah_schedule_version: 3,
+            sunnah_schedule_version: 4,
             sunnah_items: sunnah::default_items(),
         }
     }
@@ -315,6 +317,19 @@ fn migrate_config(cfg: &mut Config) {
             }
         }
         cfg.sunnah_schedule_version = 3;
+    }
+    // Version 4 made the Friday As-Sajda/Al-Insan reading share the regular
+    // Fajr moment.  The old preset waited 20 minutes from the confirmation,
+    // which outlived the ~6-minute Fajr reading; the second item then started
+    // its own reading and repeated the isti'adha/Bismillah.  Only the
+    // untouched preset value is moved.
+    if cfg.sunnah_schedule_version < 4 {
+        for item in &mut cfg.sunnah_items {
+            if item.id == "fajr_friday" && item.offset == 20 {
+                item.offset = 12;
+            }
+        }
+        cfg.sunnah_schedule_version = 4;
     }
     cfg.sunnah_items = sunnah::sanitize(std::mem::take(&mut cfg.sunnah_items));
     cfg.sunnah_resume_minutes = cfg.sunnah_resume_minutes.clamp(0, 180);
@@ -1871,8 +1886,17 @@ impl Core {
     }
 
     fn sunnah_item_label(&self, id: &str) -> String {
+        // The Friday Fajr item is a separate schedule row from the regular
+        // Fajr reading, so it must not announce itself as plain "Fajr".
+        if id == "fajr_friday" {
+            return if is_russian(&self.cfg) {
+                "пятничный фаджр".to_string()
+            } else {
+                "Friday Fajr".to_string()
+            };
+        }
         let prayer = match id {
-            "fajr" | "fajr_friday" => Some(0),
+            "fajr" => Some(0),
             "dhuhr" => Some(2),
             "asr" => Some(3),
             "maghrib" => Some(4),
@@ -4015,6 +4039,16 @@ mod tests {
         times[index].seconds_of_day().unwrap() as i64
     }
 
+    /// Shipped offset of a schedule item, so tests do not repeat the preset.
+    fn sunnah_offset(core: &Core, id: &str) -> i64 {
+        core.cfg
+            .sunnah_items
+            .iter()
+            .find(|item| item.id == id)
+            .map(|item| item.offset as i64)
+            .unwrap_or_else(|| panic!("schedule item {id} is missing"))
+    }
+
     /// A reading counts only when the core actually queued it.  A `sunnah`
     /// event with `started: false` means the files were missing or the audio
     /// output refused, which is exactly the failure these tests must catch.
@@ -4526,17 +4560,48 @@ mod tests {
     fn friday_fajr_reading_also_waits_for_the_confirmation() {
         let friday = NaiveDate::from_ymd_opt(2026, 11, 6).unwrap();
         let (mut core, fajr, off) = sunnah_test_core(friday);
+        let minutes = sunnah_offset(&core, "fajr_friday");
         // The old clock anchor stays silent without a journal confirmation.
         assert!(!has_sunnah_event(
-            &core.tick_at(at_seconds(off, friday, fajr + 20 * 60 + 1)),
+            &core.tick_at(at_seconds(off, friday, fajr + minutes * 60 + 1)),
             "fajr_friday"
         ));
         let confirmed = at_seconds(off, friday, fajr + 5 * 60);
         core.confirm_prayer_at(0, friday, confirmed.timestamp(), confirmed);
         assert!(has_sunnah_event(
-            &core.tick_at(confirmed + ChronoDuration::minutes(20) + ChronoDuration::seconds(1)),
+            &core
+                .tick_at(confirmed + ChronoDuration::minutes(minutes) + ChronoDuration::seconds(1)),
             "fajr_friday"
         ));
+    }
+
+    #[test]
+    fn friday_fajr_reading_joins_the_fajr_reading() {
+        let friday = NaiveDate::from_ymd_opt(2026, 11, 6).unwrap();
+        let (mut core, fajr, off) = sunnah_test_core(friday);
+        let confirmed = at_seconds(off, friday, fajr + 5 * 60);
+        core.confirm_prayer_at(0, friday, confirmed.timestamp(), confirmed);
+        // Both readings must wait for the same moment: the audio worker then
+        // appends the Friday tracks to the reading that is already playing,
+        // and the group keeps one isti'adha/Bismillah instead of two.
+        let mut dues: Vec<(String, NaiveDateTime)> = core
+            .sunnah_pending
+            .iter()
+            .map(|pending| (pending.item.clone(), pending.due))
+            .collect();
+        dues.sort_by(|left, right| left.0.cmp(&right.0));
+        assert_eq!(dues.len(), 2, "both Fajr items should be queued");
+        assert_eq!(dues[0].0, "fajr");
+        assert_eq!(dues[1].0, "fajr_friday");
+        assert_eq!(
+            dues[0].1, dues[1].1,
+            "the Friday reading must share the Fajr moment"
+        );
+
+        let events =
+            core.tick_at(dues[0].1.and_local_timezone(off).unwrap() + ChronoDuration::seconds(1));
+        assert!(has_sunnah_event(&events, "fajr"));
+        assert!(has_sunnah_event(&events, "fajr_friday"));
     }
 
     #[test]
@@ -4544,19 +4609,21 @@ mod tests {
         let friday = NaiveDate::from_ymd_opt(2026, 11, 6).unwrap();
         assert_eq!(friday.weekday(), chrono::Weekday::Fri);
         let (mut core, fajr, offset) = sunnah_test_core(friday);
+        let minutes = sunnah_offset(&core, "fajr_friday");
         let confirmed = at_seconds(offset, friday, fajr + 10 * 60);
         core.confirm_prayer_at(0, friday, confirmed.timestamp(), confirmed);
         assert!(has_sunnah_event(
-            &core.tick_at(confirmed + ChronoDuration::minutes(20)),
+            &core.tick_at(confirmed + ChronoDuration::minutes(minutes)),
             "fajr_friday"
         ));
 
         let sunday = NaiveDate::from_ymd_opt(2026, 11, 8).unwrap();
         let (mut core, fajr, offset) = sunnah_test_core(sunday);
+        let minutes = sunnah_offset(&core, "fajr_friday");
         let confirmed = at_seconds(offset, sunday, fajr + 10 * 60);
         core.confirm_prayer_at(0, sunday, confirmed.timestamp(), confirmed);
         assert!(!has_sunnah_event(
-            &core.tick_at(confirmed + ChronoDuration::minutes(20)),
+            &core.tick_at(confirmed + ChronoDuration::minutes(minutes)),
             "fajr_friday"
         ));
     }
@@ -4635,7 +4702,7 @@ mod tests {
             }
         }
         migrate_config(&mut cfg);
-        assert_eq!(cfg.sunnah_schedule_version, 3);
+        assert_eq!(cfg.sunnah_schedule_version, 4);
         for item in &cfg.sunnah_items {
             let post_prayer = matches!(
                 item.id.as_str(),
@@ -4653,6 +4720,52 @@ mod tests {
     }
 
     #[test]
+    fn the_old_friday_fajr_offset_joins_the_regular_reading() {
+        let mut cfg = Config::default();
+        cfg.sunnah_schedule_version = 3;
+        for item in &mut cfg.sunnah_items {
+            if item.id == "fajr_friday" {
+                item.offset = 20;
+            }
+        }
+        migrate_config(&mut cfg);
+        assert_eq!(cfg.sunnah_schedule_version, 4);
+        let fajr = cfg
+            .sunnah_items
+            .iter()
+            .find(|item| item.id == "fajr")
+            .unwrap();
+        let friday = cfg
+            .sunnah_items
+            .iter()
+            .find(|item| item.id == "fajr_friday")
+            .unwrap();
+        assert_eq!(
+            friday.offset, fajr.offset,
+            "the Friday reading must share the Fajr moment"
+        );
+    }
+
+    #[test]
+    fn a_custom_friday_fajr_offset_is_not_migrated() {
+        let mut cfg = Config::default();
+        cfg.sunnah_schedule_version = 3;
+        for item in &mut cfg.sunnah_items {
+            if item.id == "fajr_friday" {
+                item.offset = 45;
+            }
+        }
+        migrate_config(&mut cfg);
+        assert_eq!(cfg.sunnah_schedule_version, 4);
+        let friday = cfg
+            .sunnah_items
+            .iter()
+            .find(|item| item.id == "fajr_friday")
+            .unwrap();
+        assert_eq!(friday.offset, 45);
+    }
+
+    #[test]
     fn a_custom_friday_anchor_is_not_migrated() {
         let mut cfg = Config::default();
         cfg.sunnah_schedule_version = 2;
@@ -4662,7 +4775,7 @@ mod tests {
             }
         }
         migrate_config(&mut cfg);
-        assert_eq!(cfg.sunnah_schedule_version, 3);
+        assert_eq!(cfg.sunnah_schedule_version, 4);
         let kahf = cfg
             .sunnah_items
             .iter()

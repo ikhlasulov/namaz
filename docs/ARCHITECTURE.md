@@ -127,7 +127,13 @@ Al-Kahf readings keep `after_confirmation = false`: going to bed is not a
 journal event, and Al-Kahf is a daytime reading.  Al-Kahf is anchored to Dhuhr
 (30 minutes after the Friday prayer), not to Fajr, because the Friday morning
 is usually spent asleep; `sunnah_schedule_version = 3` migrates the old
-anchor unless the user chose a different one.  A short normal-urgency
+anchor unless the user chose a different one.  The Friday As-Sajda/Al-Insan
+reading shares the regular Fajr moment (`sunnah_schedule_version = 4` moves
+the old 20-minute preset to the Fajr offset, which is 12 minutes): both items
+then become due in the same tick, so the audio worker appends the Friday
+tracks to the reading that is already playing and the group keeps a single
+isti'adha/Bismillah.  A later offset would outlive the ~6-minute Fajr reading
+and start a second reading with a second intro.  A short normal-urgency
 notification announces a reading that starts.
 
 A reading never covers the adhan.  When an adhan is queued while a reading

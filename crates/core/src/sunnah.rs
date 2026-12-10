@@ -147,10 +147,16 @@ pub fn default_items() -> Vec<SunnahItem> {
         // minutes after the adhan still gets the surahs at the intended
         // distance from the prayer.
         item("fajr", "fajr", 12, DAY_ANY, true, protective_surahs(3)),
+        // Friday adds As-Sajda and Al-Insan to the usual Fajr reading.  The
+        // offset deliberately matches `fajr`: both items then become due in
+        // the same tick, the second one is appended to the reading that is
+        // already playing, and the group keeps a single isti'adha/Bismillah
+        // intro.  An offset that outlived the ~6-minute Fajr reading started
+        // a second reading with a second intro (fixed in schedule version 4).
         item(
             "fajr_friday",
             "fajr",
-            20,
+            12,
             DAY_FRIDAY,
             true,
             vec![track("surah:32", 1), track("surah:76", 1)],
@@ -634,6 +640,11 @@ mod tests {
         let kahf = items.iter().find(|item| item.id == "friday_kahf").unwrap();
         assert_eq!(kahf.anchor, "dhuhr");
         assert_eq!(kahf.offset, 30);
+        // Friday's extra surahs join the regular Fajr reading: the same
+        // moment means one reading and one isti'adha instead of two.
+        let fajr_friday = items.iter().find(|item| item.id == "fajr_friday").unwrap();
+        assert_eq!(fajr_friday.anchor, "fajr");
+        assert_eq!(fajr_friday.offset, fajr.offset);
     }
 
     #[test]

@@ -217,7 +217,14 @@ appear.
   sleep and Friday readings keep clock anchors: Al-Kahf is anchored to Dhuhr
   (30 minutes after the Friday prayer), not Fajr, because the Friday morning
   is usually spent asleep (`sunnah_schedule_version = 3` migrates the old
-  anchor unless the user chose another one).  The schedule is edited on
+  anchor unless the user chose another one).  The Friday As-Sajda/Al-Insan
+  reading shares the regular Fajr moment (`sunnah_schedule_version = 4`
+  moves the old 20-minute preset to the Fajr offset): both items then become
+  due in the same tick, the second one is appended to the reading that is
+  already playing, and the group keeps one isti'adha/Bismillah.  Do not give
+  the Friday item a later offset than the regular Fajr reading — a gap longer
+  than the ~6-minute Fajr reading starts a second reading with a second intro.
+  The schedule is edited on
   Preferences → Sunnah Reading; a single switch there (`SunnahAfterConfirmAll`)
   ticks the whole “After confirm” column at once, because ticking rows one by
   one is easy to forget, and it shows a partially checked state while some
@@ -225,6 +232,9 @@ appear.
   `late_confirmation_starts_immediately_before_the_next_prayer`,
   `old_sunnah_configs_move_the_prayer_readings_to_confirmation`,
   `a_custom_friday_anchor_is_not_migrated`, `friday_kahf_starts_after_dhuhr`,
+  `friday_fajr_reading_joins_the_fajr_reading`,
+  `the_old_friday_fajr_offset_joins_the_regular_reading`,
+  `a_custom_friday_fajr_offset_is_not_migrated`,
   `a_confirmation_survives_a_restart`,
   `an_expired_confirmation_is_not_replayed_after_a_restart`.
 - **Standard dialog buttons follow the interface language.** `main.cpp`
