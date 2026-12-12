@@ -1,5 +1,5 @@
 {
-  "count": 75,
+  "count": 76,
   "comments": [
     {
       "id": "30713156",
@@ -1869,6 +1869,32 @@
               },
               "replies": [],
               "edited": false
+            },
+            {
+              "id": "30734458",
+              "parentId": "30715156",
+              "pinned": false,
+              "level": 2,
+              "author": {
+                "name": "mastan",
+                "url": "https://habr.com/ru/users/mastan/",
+                "isArticleAuthor": false
+              },
+              "avatar": "assets/img/avatars/mastan.webp",
+              "published": {
+                "datetime": "2026-12-11T14:38:49.000Z",
+                "title": "2026-12-11, 14:38",
+                "label": "11 дек в 14:38"
+              },
+              "score": {
+                "value": -1,
+                "label": "-1"
+              },
+              "permalink": "index.html#comment_30734458",
+              "body": {
+                "html": "<blockquote><p>Человек Б Верит в Бога, иногда грешит и причиняет окружающим страдания. Но раскаивается перед смертью.</p></blockquote><p>В детстве я молил бога о велосипеде… потом понял, что бог работает по-другому… я украл велосипед и стал молить бога о прощении. (c) Аль Пачино</p>"
+              },
+              "replies": []
             }
           ],
           "edited": true
