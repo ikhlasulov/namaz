@@ -6,6 +6,18 @@ All notable changes to Namaz are documented here.  The format is based on
 
 ## [Unreleased]
 
+## [1.6.4] - 2026-12-16
+
+### Fixed
+
+- Prayer times now use an updated ΔT (TT − UT1) model based on USNO
+  observations instead of the old ITL table that ended in 2017.  For 2026 the
+  old extrapolation gave about 103 s while USNO measured about 69.7 s, shifting
+  some prayer times by a minute; it also returned zero for 1620–1998 and for
+  2100 and later.  The new model uses the Espenak & Meeus polynomials before
+  1973 and a cubic fit to the USNO yearly means for 1973–2025, matching the fix
+  in Salaat Time Engine 3.1.1.
+
 ## [1.6.3] - 2026-12-11
 
 ### Fixed

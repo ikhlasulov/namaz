@@ -160,50 +160,77 @@ double getRefraction(const Location* loc, double sunAlt)
 }
 
 
-const double DT2[]={
-    63.4673, 63.8285, 64.0908, 64.2998, 64.4734, /* 1999-2003 */
-    64.5736, 64.7052, 64.8452, 65.1464, 65.4574, /* 2004-2008 */
-    65.7768,                                     /* 2009 */
-    66.5, 67.1, 68, 68, 69,                      /* 2010-2014 predictions */
-    69, 70, 70                                   /* 2015-2017 predictions */
-};
-
+/* ΔT = TT - UT1, in seconds.
+ *
+ * Local patch shared with prayer-core.  The upstream ITL table ends in 2017
+ * and its 2018+ extrapolation gives about 103 s for 2026, while USNO measured
+ * 69.1 s.  Use the Espenak & Meeus polynomials before 1973 and a cubic fit to
+ * the USNO yearly means for 1973-2025 (RMS residual 0.45 s).
+ *
+ * Espenak & Meeus, Five Millennium Canon of Solar Eclipses, NASA/GSFC, 2006.
+ * USNO deltat.data and deltat.preds, https://maia.usno.navy.mil/.
+ */
 static double computeDeltaT(double year)
 {
-    int i;
-    double tempdt;
-    /* pp. 78-80 */
-    double t = (year - 2000) / 100.0;
-    if (year < 948)
-        return 2177 + (497 * t) + (44.1 * pow (t, 2));
-    else if (year >= 1620 && year <= 1998)
-        return 0; /* FIXIT: Support historical delta-t values for years before
-                   * 1998. In the DT table above, each line represents 5 even
-                   * years in the range 1620-1998. We should first complete the
-                   * table to include data for both odd and even years. */
-    else if ((year > 1998 && year < 2100) || year < 1620)
-    {
-        /* NOTE: The "2017" found below this comment should be changed to
-           reflect the last year added to the DT2 table. */
-        if (year >= 1999 && year <= 2017) {
-            i = year-1999;
-            return DT2[i];
-        }
-        /* As of 2007, the two formulas given by Meeus seem to be off by
-           many seconds when compared to observed values found at
-           <http://maia.usno.navy.mil>. The DT2 table overrides these values
-           with observed and predicted ones for delta-t (on January, other
-           months not yet supported). Extrapolated (and wrong) values are still
-           used for years after 2017. */
-        else tempdt = 102 + (102 * t) + (25.3 * pow (t, 2));
+    double t, u;
 
-        if (year >= 2000)
-            return tempdt + (0.37 * (year - 2100));
-        else return tempdt;
+    if (year < -500.0) {
+        u = (year - 1820.0) / 100.0;
+        return -20.0 + 32.0 * u * u;
     }
-    return 0;
-}
+    if (year < 500.0) {
+        u = year / 100.0;
+        return 10583.6 + u * (-1014.41 + u * (33.78311 + u * (-5.952053
+             + u * (-0.1798452 + u * (0.022174192 + u * 0.0090316521)))));
+    }
+    if (year < 1600.0) {
+        u = (year - 1000.0) / 100.0;
+        return 1574.2 + u * (-556.01 + u * (71.23472 + u * (0.319781
+             + u * (-0.8503463 + u * (-0.005050998 + u * 0.0083572073)))));
+    }
+    if (year < 1700.0) {
+        t = year - 1600.0;
+        return 120.0 + t * (-0.9808 + t * (-0.01532 + t / 7129.0));
+    }
+    if (year < 1800.0) {
+        t = year - 1700.0;
+        return 8.83 + t * (0.1603 + t * (-0.0059285 + t * (0.00013336
+             - t / 1174000.0)));
+    }
+    if (year < 1860.0) {
+        t = year - 1800.0;
+        return 13.72 + t * (-0.332447 + t * (0.0068612 + t * (0.0041116
+             + t * (-0.00037436 + t * (0.0000121272 + t * (-0.0000001699
+             + t * 0.000000000875))))));
+    }
+    if (year < 1900.0) {
+        t = year - 1860.0;
+        return 7.62 + t * (0.5737 + t * (-0.251754 + t * (0.01680668
+             + t * (-0.0004473624 + t / 233174.0))));
+    }
+    if (year < 1920.0) {
+        t = year - 1900.0;
+        return -2.79 + t * (1.494119 + t * (-0.0598939 + t * (0.0061966
+             - t * 0.000197)));
+    }
+    if (year < 1941.0) {
+        t = year - 1920.0;
+        return 21.20 + t * (0.84493 + t * (-0.076100 + t * 0.0020936));
+    }
+    if (year < 1961.0) {
+        t = year - 1950.0;
+        return 29.07 + t * (0.407 + t * (-1.0 / 233.0 + t / 2547.0));
+    }
+    if (year < 1973.0) {
+        t = year - 1975.0;
+        return 45.45 + t * (1.067 + t * (-1.0 / 260.0 - t / 718.0));
+    }
 
+    /* Cubic fit to USNO yearly means, 1973-2025. */
+    t = year - 2000.0;
+    return 63.1859822789 + t * (0.4293609307
+         + t * (-0.0085972314 + t * 0.00006636287));
+}
 
 double getJulianDay(const Date* date, double gmt)
 {

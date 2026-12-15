@@ -28,6 +28,11 @@ and attribution.
 - Licence: GNU Lesser General Public License 2.1 or later
 - Upstream: https://www.arabeyes.org/
 
+The bundled `third_party/itl/astro.c` and the Rust port contain a local ΔT
+patch: the upstream table ends in 2017 and misestimates modern and historical
+values.  The patch uses the Espenak & Meeus polynomials before 1973 and a cubic
+fit to USNO yearly means for 1973–2025.
+
 ## GeoNames
 
 `assets/cities.json` is generated from the GeoNames `cities5000` dump.
