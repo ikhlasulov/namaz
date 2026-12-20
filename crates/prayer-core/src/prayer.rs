@@ -544,13 +544,13 @@ fn get_prayer_times_by_day(
             }
             MIN_INVALID => {
                 if temp_prayer[FAJR] == 99.0 {
-                    let ex_interval = conf.fajr_inv / 60;
-                    temp_prayer[FAJR] = temp_prayer[SHUROOQ] - ex_interval as f64;
+                    let ex_interval = conf.fajr_inv as f64 / 60.0;
+                    temp_prayer[FAJR] = temp_prayer[SHUROOQ] - ex_interval;
                     pt[FAJR].is_extreme = 1;
                 }
                 if temp_prayer[ISHAA] == 99.0 {
-                    let ex_interval = conf.ishaa_inv / 60;
-                    temp_prayer[ISHAA] = temp_prayer[MAGHRIB] + ex_interval as f64;
+                    let ex_interval = conf.ishaa_inv as f64 / 60.0;
+                    temp_prayer[ISHAA] = temp_prayer[MAGHRIB] + ex_interval;
                     pt[ISHAA].is_extreme = 1;
                 }
             }

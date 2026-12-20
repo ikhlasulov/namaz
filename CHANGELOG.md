@@ -6,6 +6,16 @@ All notable changes to Namaz are documented here.  The format is based on
 
 ## [Unreleased]
 
+## [1.6.5] - 2026-12-20
+
+### Fixed
+
+- The extreme-latitude "invalid only" fallback (ITL `MIN_INVALID`) no longer
+  truncates the Fajr and Ishaa minute intervals to whole hours.  The Rust port
+  divided the configured minutes with integer arithmetic, so a 90-minute Ishaa
+  interval became 60 minutes and a 75-minute Fajr interval the same; the engine
+  now matches the bundled ITL reference, which divides in floating point.
+
 ## [1.6.4] - 2026-12-16
 
 ### Fixed

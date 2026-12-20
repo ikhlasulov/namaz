@@ -186,6 +186,38 @@ fn sydney_karachi() {
 }
 
 #[test]
+fn min_invalid_interval_is_not_truncated_to_whole_hours() {
+    let loc = Location {
+        degree_lat: 60.0,
+        degree_long: 10.0,
+        gmt_diff: 1.0,
+        ..Default::default()
+    };
+    let mut conf = get_method(5);
+    conf.fajr_ang = 18.0;
+    conf.ishaa_ang = 18.0;
+    conf.extreme = prayer_core::MIN_INVALID;
+    conf.fajr_inv = 75;
+    conf.ishaa_inv = 90;
+    let times = get_prayer_times(&loc, &conf, &Date::new(2026, 6, 21));
+    let fajr_sec = times[0].seconds_of_day().expect("fajr is set at 60N");
+    let shuruq_sec = times[1].seconds_of_day().expect("shuruq is set at 60N");
+    let maghrib_sec = times[4].seconds_of_day().expect("maghrib is set at 60N");
+    let ishaa_sec = times[5].seconds_of_day().expect("ishaa is set at 60N");
+    let fajr_gap = shuruq_sec as i32 - fajr_sec as i32;
+    let ishaa_gap = ishaa_sec as i32 - maghrib_sec as i32;
+    // 75 and 90 minutes; the old integer division gave 60 minutes (1 hour).
+    assert!(
+        (fajr_gap - 75 * 60).abs() <= 60,
+        "fajr gap {fajr_gap}s is not 75 minutes"
+    );
+    assert!(
+        (ishaa_gap - 90 * 60).abs() <= 60,
+        "ishaa gap {ishaa_gap}s is not 90 minutes"
+    );
+}
+
+#[test]
 fn future_dates_use_the_updated_delta_t() {
     check(
         21.4233,
