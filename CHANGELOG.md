@@ -6,6 +6,15 @@ All notable changes to Namaz are documented here.  The format is based on
 
 ## [Unreleased]
 
+## [1.6.6] - 2026-12-23
+
+### Fixed
+
+- The core's view setter no longer clamps the Journal tab to the Year view.
+  The Journal is the fourth view (index 3), but `Core::set_view` still used the
+  old three-view upper bound of 2, so the view reported through the C API and
+  day JSON could never show the Journal as active.
+
 ## [1.6.5] - 2026-12-20
 
 ### Fixed

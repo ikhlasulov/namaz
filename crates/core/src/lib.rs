@@ -2437,7 +2437,7 @@ impl Core {
     }
 
     pub fn set_view(&mut self, view: i32) {
-        self.view = view.clamp(0, 2);
+        self.view = view.clamp(0, 3);
     }
 
     pub fn save(&self) -> bool {
@@ -3324,6 +3324,21 @@ mod tests {
         let value = core.day_json();
         assert_eq!(value["times"].as_array().unwrap().len(), 6);
         assert!(value["qibla"]["bearing"].as_f64().is_some());
+    }
+
+    #[test]
+    fn set_view_keeps_the_journal_view() {
+        let mut core = test_core(
+            berlin_config(),
+            NaiveDate::from_ymd_opt(2026, 12, 23).unwrap(),
+        );
+        core.set_view(3);
+        assert_eq!(core.view, 3);
+        assert_eq!(core.day_json()["view"], 3);
+        core.set_view(4);
+        assert_eq!(core.view, 3);
+        core.set_view(-1);
+        assert_eq!(core.view, 0);
     }
 
     #[test]
