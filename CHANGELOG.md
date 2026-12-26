@@ -6,6 +6,14 @@ All notable changes to Namaz are documented here.  The format is based on
 
 ## [Unreleased]
 
+## [1.6.7] - 2026-12-26
+
+### Fixed
+
+- `namaz --help` now lists the Journal tab in `--tab 0|1|2|3` instead of
+  advertising only the Day, Month and Year views.  The Journal is the fourth
+  view (index 3).
+
 ## [1.6.6] - 2026-12-23
 
 ### Fixed

@@ -175,7 +175,7 @@ int main(int argc, char *argv[]) {
             || args[index] == QStringLiteral("-h")) {
             QTextStream(stdout)
                 << "Usage: namaz [options]\n\n"
-                << "  --tab 0|1|2            Open Day, Month or Year\n"
+                << "  --tab 0|1|2|3          Open Day, Month, Year or Journal\n"
                 << "  --settings             Open Prayer Settings\n"
                 << "  --settings-tab N       Prayer Settings page\n"
                 << "  --preferences          Open Preferences\n"
