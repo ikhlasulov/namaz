@@ -6,6 +6,14 @@ All notable changes to Namaz are documented here.  The format is based on
 
 ## [Unreleased]
 
+## [1.6.8] - 2026-12-30
+
+### Fixed
+
+- The Sunnah Reading preferences now refresh the "Today" column as soon as
+  an "After confirm" checkbox changes, instead of keeping the stale label
+  until the dialog is reopened.
+
 ## [1.6.7] - 2026-12-26
 
 ### Fixed

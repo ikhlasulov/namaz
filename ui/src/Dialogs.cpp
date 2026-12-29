@@ -2264,6 +2264,10 @@ void PreferencesDialog::updateSunnahTimes() {
         if (row < m_sunnahOffset.size()) {
             item.insert(QStringLiteral("offset"), m_sunnahOffset[row]->value());
         }
+        if (row < m_sunnahAfterConfirm.size()) {
+            item.insert(QStringLiteral("after_confirmation"),
+                        m_sunnahAfterConfirm[row]->isChecked());
+        }
         m_sunnahTime[row]->setText(sunnahTimeText(item, day));
     }
 }
