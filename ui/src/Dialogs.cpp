@@ -2067,6 +2067,7 @@ void PreferencesDialog::addSunnahRow(const QJsonObject &item) {
             ? sunnahAnchorText(item)
             : sunnahAnchorText(item) + QStringLiteral(" — ") + subtitleText,
         text);
+    subtitle->setObjectName(QStringLiteral("SunnahSubtitle_") + id);
     subtitle->setForegroundRole(QPalette::PlaceholderText);
     subtitle->setWordWrap(true);
     textLayout->addWidget(title);
@@ -2269,6 +2270,13 @@ void PreferencesDialog::updateSunnahTimes() {
                         m_sunnahAfterConfirm[row]->isChecked());
         }
         m_sunnahTime[row]->setText(sunnahTimeText(item, day));
+        if (row < m_sunnahSubtitle.size()) {
+            const QString subtitle = sunnahItemSubtitle(item);
+            m_sunnahSubtitle[row]->setText(
+                subtitle.isEmpty()
+                    ? sunnahAnchorText(item)
+                    : sunnahAnchorText(item) + QStringLiteral(" — ") + subtitle);
+        }
     }
 }
 

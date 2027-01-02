@@ -6,6 +6,14 @@ All notable changes to Namaz are documented here.  The format is based on
 
 ## [Unreleased]
 
+## [1.6.9] - 2027-01-02
+
+### Fixed
+
+- The Sunnah Reading preferences now update the row's anchor subtitle when
+  an "After confirm" checkbox changes, so the trailing "after confirmation"
+  label no longer stays stale until the dialog is reopened.
+
 ## [1.6.8] - 2026-12-30
 
 ### Fixed
